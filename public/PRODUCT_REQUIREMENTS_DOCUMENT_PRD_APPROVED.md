@@ -1,13 +1,13 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
-## Golf Discovery Studio — Stakeholder, Engineering & Research Validation Specification
-**Document ID:** PRD-GDS-2026-V3.1-APPROVED  
-**Supersedes:** PRD-GDS-2026-V3.0-APPROVED (Nov 16, 2026)  
-**Document Status:** **APPROVED AS-IS BASELINE — HUB 1 (RESEARCH) + HUB 2 (GOLF RESISTANCE BALL DISCOVERY STUDIO)**  
+## Golf Discovery Studio — Stakeholder, Engineering & Field-Ready Platform Specification
+**Document ID:** PRD-GDS-2026-V3.2-FIELD-READY  
+**Supersedes:** PRD-GDS-2026-V3.1-APPROVED (Nov 16, 2026)  
+**Document Status:** **APPROVED & FIELD-READY — INITIAL 5-INTERVIEW TRIAL (HUB 1 RESEARCH + ANALYST CLOUD VAULT + HUB 2 BALL DISCOVERY STUDIO)**  
 **Associated Review:** `Golf_Discovery_Studio__100184431__38ea1ddf.pdf` (APA 7th Edition Approved)  
-**Effective Date:** November 16, 2026  
-**Product Title:** Golf Discovery Studio & Golf Resistance Ball Discovery Studio (Production Version 3.1)  
-**Target Audience:** Executive Director, Investment Committee, Project Management Team & Engineering  
-**Lead Authors:** Lead Software Engineer, Computer Scientist & Lead Technical Writing Assistant  
+**Effective Date:** December 1, 2026  
+**Product Title:** Golf Discovery Studio & Golf Resistance Ball Discovery Studio (Production Version 3.2 · Phase 1 Field-Ready)  
+**Target Audience:** Executive Director, Engineering Design Team (Inventor, Computer Scientist, Software Engineer), Project Management Team & Investment Committee  
+**Lead Authors:** Engineering Design Team (Inventor, Lead Computer Scientist, Lead Software Engineer) & Lead Technical Writing Assistant  
 **Scientific Authority:** Lead Computer Scientist & Principal Research Scientist  
 **Executive Review Body:** Office of the Executive Director & Investor Technical Writing Board  
 
@@ -16,20 +16,21 @@
 ## 1. Executive Summary & Vision
 
 ### 1.1 Product Vision
-**Golf Discovery Studio** is an integrated two-hub customer discovery and biomechanical engineering platform for **Golf Resistance**.
-- **Hub 1 — Field Customer Discovery Studio:** A high-ergonomics qualitative research platform capturing synchronized WebRTC video/audio across laptops and mobile devices, executing automated 5-pillar qualitative extraction via Cloud AI (`gemini-3.8-flash`), and validating product-market fit across 5 golfer cohorts.
-- **Hub 2 — Golf Resistance Ball Discovery Studio (`flight_hub`):** The approved, production **Ball Flight Simulator** built from the Google Stitch Mobile Flight Simulator prototype and Engineering Design MVP aerodynamics. Coupled directly to Hub 1 video footage via multimodal AI (`gemini-4-hydrogen`) and a calibrated `dt = 0.01s` SI 3D aerodynamic ODE solver, Hub 2 models ball flight across real-world wind, altitude, terrain slope, strike quality, fairway firmness, dimple geometries, and Golf Resistance swing load.
+**Golf Discovery Studio** is an integrated two-hub customer discovery, real-time team collaboration, and biomechanical engineering platform for **Golf Resistance**, now cleared for **Phase 1 live field interviews (initial 5-interview trial, scaling cleanly to 15+ interviews and 125+ full study volume)**:
+- **Hub 1 — Field Customer Discovery Studio & Analyst Cloud Vault:** A high-ergonomics qualitative research platform capturing synchronized WebRTC video/audio across laptops and mobile devices, persisting binary recordings in an HTTP `206` Range-streaming Media Vault, executing automated 5-pillar qualitative extraction via Cloud AI (`gemini-4-hydrogen` + Gemini Files API), syncing records in real time across devices via **Firebase Auth (Google Login) + Cloud Firestore (`us-west1`)**, and enabling live **Interviewer ↔ Analyst** handoff threads.
+- **Hub 2 — Golf Resistance Ball Discovery Studio (`flight_hub`):** The locked, approved as-is **Ball Flight Simulator** built from the Google Stitch Mobile Flight Simulator prototype and Engineering Design MVP aerodynamics. Coupled directly to Hub 1 video footage and Persistent Media Vault clips via multimodal AI (`gemini-4-hydrogen` + Gemini Files API) and a calibrated `dt = 0.01s` SI 3D aerodynamic ODE solver, Hub 2 models ball flight across real-world wind, altitude, terrain slope, strike quality, fairway firmness, dimple geometries, and Golf Resistance swing load.
 
-### 1.2 Transition from Conceptual Demo to Dual-Hub Field & Engineering Instrument
-All legacy presentation wrappers and mock timers remain decommissioned. Hub 1 is validated through **$N = 20$ intermediate golfer interviews ($M01$–$M20$)** and **two expert stakeholder audits** ($C01$, $C04$), while Hub 2 is locked as the **as-is Golf Resistance Ball Discovery Studio** simulator baseline validated across tour and recreational launch-monitor benchmarks.
+### 1.2 Transition to Phase 1 Field-Ready Platform (Initial 5 Field Interviews)
+All legacy presentation wrappers, mock timers, ephemeral-only `blob:` media dependencies, and short AI timeout fallbacks have been eliminated. Hub 1 incorporates the approved **$N = 20$ intermediate golfer discovery baseline ($M01$–$M20$)** and **two expert stakeholder audits** ($C01$, $C04$), while Hub 2 remains locked at the **PRD v3.1 as-is simulator baseline**. With Phase 1 cloud persistence, hardened Firestore security rules, live `gemini-4-hydrogen` verification, and the Analyst & Vault Hub active, the platform is formally certified **Field-Ready for the initial 5 live interviews**.
 
 ### 1.3 Core Innovation Highlights
-1. **Hub 1 Cloud AI Qualitative Pipeline (`gemini-3.8-flash` via `@google/genai` SDK):** Converts compressed audio/video interview streams into 5 structured deliverables: question-anchored verbatim transcripts, direct quotable soundbites, friction barriers, improvised drills, and sentiment breakdowns.
-2. **Interactive Video & Verbatim Transcript Synchronizer + Hub 2 Handoff:** Click-to-seek video playback from any transcript turn, plus 1-click **"Send Video to Hub 2 · Flight Sim"** handoff from Transcriber/Studio footage.
-3. **Hub 2 Multimodal Video Flight Telemetry (`gemini-4-hydrogen`):** Analyzes swing video clips and impact frames via `POST /api/ai/video-flight-telemetry` to extract clubhead speed, launch angle, backspin RPM, side-spin axis, attack angle, and recommended dimple profile, auto-populating the simulator.
-4. **Calibrated SI 3D Aerodynamic ODE Solver (`dt = 0.01s`):** Integrates true USGA ball physics with 3D relative vector wind, ISA barometric altitude air density $\rho(h)$, uphill/downhill target-plane intersection, Reynolds-dependent dimple drag $C_d(Re, S_p)$, Magnus lift $C_l(S_p)$ backspin/sidespin decomposition, spin decay, strike smash/spin efficiency, and fairway firmness roll.
-5. **Plain-Language Scale Transparency for Golfers & Stakeholders:** Includes an embedded in-app clarification inside Hub 2 explaining the visual difference between standard launch-monitor stretched axes (`0–350 yd` range vs `0–60 yd` height / `±30 yd` lateral) and literal `1:1` real-life geometry so non-technical users understand the curve display while relying on exact computed telemetry metrics.
-6. **Certified Empirical Methodology:** All 76 customer discovery questions are 100% certified under *The Mom Test* principles to eliminate confirmation bias.
+1. **Hub 1 Production Cloud AI Qualitative Pipeline (`gemini-4-hydrogen` + Gemini Files API via `@google/genai` SDK):** Processes persistent Media Vault recordings (including full 20–35 minute interviews via Gemini Files API for assets `> 8 MB`, with `120s` server timeout and explicit error reporting) into 5 structured deliverables: question-anchored verbatim transcripts, direct quotable soundbites, friction barriers, improvised drills, and sentiment breakdowns.
+2. **Persistent Video/Audio Media Vault & HTTP `206` Range Streaming:** Eliminates browser-only `blob:` data loss; all recorded interviews and uploaded swing clips persist on the server (`/api/media/upload`, `/api/media/:id`) with instant Range-seekable playback from transcript or Analyst timestamps, plus 1-click **"Send to Hub 2 · Ball Sim"** handoff.
+3. **Firebase Auth + Cloud Firestore Real-Time Collaboration (`us-west1`):** Google Sign-In with role-based access (`Interviewer`, `Analyst`, `Admin`), real-time synced interview sessions and Hub 2 `flightShots`, workflow status pipeline (`recorded → transcribed → ready_for_analyst → sim_linked → verified`), and live timestamped **Interviewer ↔ Analyst** discussion threads.
+4. **Hub 2 Multimodal Video Flight Telemetry (`gemini-4-hydrogen` + Files API):** Analyzes persisted swing video clips (`mediaAssetId`) and impact frames via `POST /api/ai/video-flight-telemetry` (`90s` timeout) to extract clubhead speed, launch angle, backspin RPM, side-spin axis, attack angle, and recommended dimple profile, auto-populating the simulator.
+5. **Calibrated SI 3D Aerodynamic ODE Solver (`dt = 0.01s`) — Locked PRD v3.1 Baseline:** Integrates true USGA ball physics with 3D relative vector wind, ISA barometric altitude air density $\rho(h)$, uphill/downhill target-plane intersection, Reynolds-dependent dimple drag $C_d(Re, S_p)$, Magnus lift $C_l(S_p)$ backspin/sidespin decomposition, spin decay, strike smash/spin efficiency, and fairway firmness roll.
+6. **Plain-Language Scale Transparency for Golfers & Stakeholders — Locked PRD v3.1 Baseline:** Includes the persistent in-app clarification inside Hub 2 explaining the visual difference between standard launch-monitor stretched axes (`0–350 yd` range vs `0–60 yd` height / `±30 yd` lateral) and literal `1:1` real-life geometry while all computed telemetry metrics remain exact real-world measurements.
+7. **Certified Empirical Methodology:** All 76 customer discovery questions remain 100% certified under *The Mom Test* principles to eliminate confirmation bias.
 
 ---
 
@@ -79,7 +80,7 @@ The qualitative findings define the functional and physical requirements for the
 
 ## 4. Hub 2 Approved As-Is Specification: Golf Resistance Ball Discovery Studio (`flight_hub`)
 
-The following behavior, math engine, controls, and fixed telemetry canvas represent the **locked as-is production baseline** for Hub 2:
+The following behavior, math engine, controls, and fixed telemetry canvas remain **strictly locked at the approved PRD v3.1 as-is production baseline** for Hub 2:
 
 ### 4.1 Interactive Controls & Google Stitch Telemetry Interface
 - **Club Selector & Launch-Angle Defaults:** **Driver** (`12.0°`, `1.48` smash, `45.5"` std), **3-Wood** (`14.5°`, `1.44` smash, `43.0"` std), **7-Iron** (`17.5°`, `1.33` smash, `37.0"` std), and **P-Wedge** (`25.5°`, `1.22` smash, `35.75"` std).
@@ -113,7 +114,7 @@ The following behavior, math engine, controls, and fixed telemetry canvas repres
   - *Side View:* `0–350 yds` horizontal downrange (`50 yd` markers) × `0–60 yds` vertical elevation (`20 yd` markers), using standard launch-monitor vertical exaggeration (~2.1× on desktop widescreen) so driver and iron arcs remain legible inside a compact mobile/desktop viewport.
   - *Top-Down Tracer:* `0–350 yds` downrange × `±30 yds` lateral curve/drift (`10 yd` markers).
 - **Mandatory In-App Clarification Notice:** Hub 2 displays a persistent plain-language note directly beneath the flight canvas informing users without requiring math or physics knowledge that the graph stretches height and side-to-side proportions compared to a flat `1:1` real-life side view while all computed telemetry metrics remain exact real-world yards, seconds, and degrees.
-- **Playback & Erase State:** Supports `1.0×` real-time `requestAnimationFrame` animated ball flight, multi-shot comparison overlays, clean **Erase** reset wiping active + preview curves, CSV telemetry export, and server shot persistence (`/api/flight-shots`).
+- **Playback & Erase State:** Supports `1.0×` real-time `requestAnimationFrame` animated ball flight, multi-shot comparison overlays, clean **Erase** reset wiping active + preview curves, CSV telemetry export, local Express shot persistence (`/api/flight-shots`), and Cloud Firestore shot sync (`studies/golf-discovery-2026/flightShots`).
 
 ---
 
@@ -147,32 +148,38 @@ The following behavior, math engine, controls, and fixed telemetry canvas repres
 
 ---
 
-## 6. Technical Architecture & System Specifications
+## 6. Technical Architecture & Phase 1 Cloud Infrastructure
 
 ### 6.1 Technology Stack
 - **Backend Server:** Node.js v22.x running Express 4.x on Port 3000 (`server.ts`).
 - **Frontend Framework:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4.
-- **Multimodal AI SDK (`@google/genai` v2.32.0):**
-  - Hub 1 Interview Qualitative Pipeline: `gemini-3.8-flash` (`POST /api/ai/transcribe-analyze`)
-  - Hub 2 Video Ball Flight Telemetry Extraction: `gemini-4-hydrogen` (`POST /api/ai/video-flight-telemetry`)
-- **Media Engine:** WebRTC `navigator.mediaDevices.getUserMedia` + HTML5 `MediaRecorder` API + Canvas 60 fps Trajectory Engine.
-- **Data Persistence:** Dual-tier architecture (`./data/study_store.json` storing `sessions`, `participants`, `flightShots`, and `storageConfig` + client `localStorage` cache).
+- **Multimodal AI SDK (`@google/genai`):**
+  - Hub 1 Interview Qualitative Pipeline: `gemini-4-hydrogen` + Gemini Files API (`POST /api/ai/transcribe-analyze`, `120s` timeout, explicit error handling)
+  - Hub 2 Video Ball Flight Telemetry Extraction: `gemini-4-hydrogen` + Gemini Files API (`POST /api/ai/video-flight-telemetry`, `90s` timeout)
+  - Server-side Secret Management: `GOLF_STUDIO_GEMINI_KEY` priority override with `GEMINI_API_KEY` fallback, verified live via `GET /api/ai/verify-key` (never exposed to browser bundles).
+- **Cloud Database & Authentication:** Firebase Auth (Google Login) + Cloud Firestore (`us-west1`, Project `evocative-crossbar-0mn89`), enforced by ESLint-verified `firestore.rules` (default-deny, verified email check, owner/team UID sharing, terminal lock on `verified` sessions).
+- **Persistent Media Engine:** WebRTC `navigator.mediaDevices.getUserMedia` + HTML5 `MediaRecorder` API → automatic `multipart/form-data` upload to `POST /api/media/upload` (`./data/media/`, 500 MB per asset limit) + HTTP `206 Partial Content` Range streaming (`GET /api/media/:id`) for instant click-to-seek replay.
+- **Three-Tier Data Persistence:** Cloud Firestore (`studies/golf-discovery-2026/*`) + Local Express Server DB (`./data/study_store.json` + `./data/media_index.json`) + Client `localStorage` cache for field-resilient offline continuity.
 
 ### 6.2 Device Adaptability (Laptop Studio vs Mobile Field Layout)
-- **Laptop Experience (Wide Multi-Column):** Split interview viewfinder + script; side-by-side Hub 2 telemetry plots and video trajectory reticle.
-- **Mobile Experience (Thumb-Optimized Touch Layout):** Single-column interface (`min-h: 52px` buttons), camera `facingMode` toggle, and responsive Hub 2 presets/sliders.
+- **Laptop Experience (Wide Multi-Column):** Split interview viewfinder + script; side-by-side Analyst & Vault workspace; side-by-side Hub 2 telemetry plots and video trajectory reticle.
+- **Mobile Experience (Thumb-Optimized Touch Layout):** Single-column interface (`min-h: 52px` buttons), camera `facingMode` toggle, Google Sign-In/Role control in header, and responsive Hub 2 presets/sliders.
+
+### 6.3 Phase 1 Initial 5-Interview Field Trial & Phase 2 Scale Path
+- **Phase 1 Trial Scope (Active Now):** Supports the initial **5 live field interviews** (`5 GB` free-tier media quota tracked live in **Analyst & Vault**), real-time Interviewer ↔ Analyst collaboration threads, workflow state progression (`recorded → transcribed → ready_for_analyst → sim_linked → verified`), and direct Hub 1 → Hub 2 swing simulation handoffs.
+- **Phase 2 Funding Scale Path:** Ready to scale directly to **15+ interviews (`25 GB` quota)** and full **125-interview 5-cohort operations** on the same Firebase / Google Cloud architecture without schema rewrites.
 
 ---
 
-## 7. Formal Sign-Off Matrix & Compliance Certification
+## 7. Formal Sign-Off Matrix & Field-Ready Certification
 
 | Role | Name / Title | Sign-Off Status | Date | Verification Scope |
 | :--- | :--- | :---: | :---: | :--- |
 | **Executive Director Review** | Office of the Executive Director | **ACCEPTED** | Nov 9, 2026 | Language & APA 7th Edition approved; release conditions met (`Golf_Discovery_Studio__100184431__38ea1ddf.pdf`). |
-| **Lead Technical Writer** | Lead Technical Writing & Research Assistant | **VERIFIED** | Nov 16, 2026 | PRD v3.1 updated with as-is Hub 2 simulator spec, plain-language 1:1 scale notice & 5-calculator benchmarks. |
-| **Lead Computer Scientist** | Principal Research Scientist | **CERTIFIED** | Nov 16, 2026 | Empirical 76-Q governance, `gemini-3.8-flash` & `gemini-4-hydrogen` pipelines, SI 3D ODE + as-is canvas scale audit. |
-| **Lead Software Engineer** | Lead Full-Stack Software Engineer | **VERIFIED** | Nov 16, 2026 | Full-stack Hub 1 + Hub 2 build, `/api/flight-shots`, 60 fps real-time canvas, zero build/lint errors. |
-| **Project Management Team** | Project Management Team Leaders | **APPROVED (PRD) / PENDING ORD GATES** | Nov 16, 2026 | PRD v3.1 as-is baseline approved; remaining ORD operational items tracked for final field completion. |
+| **Inventor / Product Vision Lead** | Engineering Design Team (Inventor) | **APPROVED — FIELD-READY** | Dec 1, 2026 | Locked Hub 2 Golf Resistance ball-flight physics & Phase 1 initial 5-interview trial workflow confirmed. |
+| **Lead Computer Scientist** | Engineering Design Team (Computer Scientist) | **CERTIFIED — FIELD-READY** | Dec 1, 2026 | 76 Mom-Test Qs, `gemini-4-hydrogen` + Files API multimodal pipelines, SI 3D ODE + locked `1:1` scale notice. |
+| **Lead Software Engineer** | Engineering Design Team (Software Engineer) | **VERIFIED — FIELD-READY** | Dec 1, 2026 | Firebase Auth + Firestore (`us-west1`), deployed `firestore.rules`, HTTP `206` Media Vault, live AI verification, 0 lint/build errors. |
+| **Project Management Team** | Project Management Team Leaders | **CLEARED FOR 5-INTERVIEW TRIAL** | Dec 1, 2026 | PRD v3.2 + ORD v3.1 (15/15 gates) approved for immediate initial 5 live field interviews. |
 
 ---
 

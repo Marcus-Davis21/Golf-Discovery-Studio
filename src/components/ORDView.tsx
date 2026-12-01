@@ -28,7 +28,7 @@ export const ORDView: React.FC<ORDViewProps> = () => {
   const [selectedCohort, setSelectedCohort] = useState<CohortId>('aspiring');
   const [copiedText, setCopiedText] = useState(false);
 
-  // PM Review Checklist State (11 verified gates)
+  // PM Review Checklist State (15 verified Phase 1 Field-Ready gates)
   const [checklist, setChecklist] = useState<PMReviewSignOff[]>([
     {
       itemKey: 'demo_removed',
@@ -36,23 +36,23 @@ export const ORDView: React.FC<ORDViewProps> = () => {
       requirement: 'Stakeholder presentation wrappers, demo timers, and mock notices removed from interview workflow.',
       verified: true,
       reviewedBy: 'Lead Software Engineer',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'cohort_separation',
-      sectionName: '2. 5-Cohort Structure',
-      requirement: '5 discrete cohorts configured with independent 25-interview target quotas (125 baseline total).',
+      sectionName: '2. 5-Cohort Structure & Phase 1 Trial Tracker',
+      requirement: '5 discrete cohorts configured (25/cohort baseline) plus live Phase 1 5-interview trial tracker.',
       verified: true,
       reviewedBy: 'Project Management Lead',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'unlimited_capacity',
       sectionName: '3. Unlimited Scaling Architecture',
-      requirement: 'System supports unlimited interview volume beyond the 25 baseline per cohort without artificial caps.',
+      requirement: 'System supports unlimited interview volume beyond the 5-interview trial and 125 baseline without artificial caps.',
       verified: true,
       reviewedBy: 'Lead Software Engineer',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'question_approval',
@@ -60,22 +60,22 @@ export const ORDView: React.FC<ORDViewProps> = () => {
       requirement: 'All 76 cohort questions reviewed and certified for empirical Mom Test methodology & bias prevention.',
       verified: true,
       reviewedBy: 'Lead Computer Scientist',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'video_voice_studio',
-      sectionName: '5. WebRTC Media Recording',
-      requirement: 'WebRTC camera & microphone recording with live audio visualizer and front/rear mobile camera flip verified.',
+      sectionName: '5. WebRTC Media Recording & Auto Vault Upload',
+      requirement: 'WebRTC camera & mic recording with live audio visualizer, mobile camera flip, and automatic vault upload verified.',
       verified: true,
       reviewedBy: 'Lead Software Engineer',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'dual_storage',
-      sectionName: '6. Server File DB Persistence',
-      requirement: 'Full-stack Express file database (./data/study_store.json) with client cache dual-sync verified.',
+      sectionName: '6. Three-Tier Persistence Architecture',
+      requirement: 'Cloud Firestore + Express file DB (./data/study_store.json) + client cache verified for offline resilience.',
       reviewedBy: 'Systems Architect',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
       verified: true,
     },
     {
@@ -84,39 +84,71 @@ export const ORDView: React.FC<ORDViewProps> = () => {
       requirement: 'Customizable target storage email with 1-tap mailto archive and CSV/JSON export tested.',
       verified: true,
       reviewedBy: 'Project Management Lead',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'cloud_ai_pipeline',
-      sectionName: '8. Computer Scientist Cloud AI Pipeline',
-      requirement: 'Cloud AI Qualitative Extraction Pipeline (.webm blob -> compressed audio -> gemini-3.8-flash -> 5-part JSON) verified.',
+      sectionName: '8. Production Gemini 4 Hydrogen + Files API Pipeline',
+      requirement: 'Live gemini-4-hydrogen + Gemini Files API (120s/90s timeouts, zero silent fallback) verified via GOLF_STUDIO_GEMINI_KEY.',
       verified: true,
       reviewedBy: 'Lead Computer Scientist',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'interactive_transcript',
-      sectionName: '9. Click-to-Seek Video Synchronizer',
-      requirement: 'Interactive verbatim transcript with question tags; clicking any timestamp instantly seeks video playback.',
+      sectionName: '9. Click-to-Seek HTTP 206 Video Synchronizer',
+      requirement: 'Interactive verbatim transcript & Analyst thread timestamps seek instantly across Range-streamed media.',
       verified: true,
       reviewedBy: 'Lead Software Engineer',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'second_screen_hub',
-      sectionName: '10. Ergonomic Second Screen Hub',
-      requirement: 'Post-interview synthesis (Transcriber, Dashboard, Storage, PRD/ORD) separated from active interview view.',
+      sectionName: '10. Ergonomic Second Screen Hub & Analyst Workspace',
+      requirement: 'Post-interview synthesis (Analyst & Vault, Transcriber, Dashboard, Storage, PRD/ORD) cleanly separated from live interview.',
       verified: true,
       reviewedBy: 'UX & Operations Specialist',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
     },
     {
       itemKey: 'laptop_mobile',
       sectionName: '11. Cross-Device Responsiveness',
-      requirement: 'Tested on both desktop/laptop wide studio viewport and mobile touch form factors with 4-tab spacious navigation.',
+      requirement: 'Tested on both desktop/laptop wide studio viewport and mobile touch form factors with 5-tab navigation.',
       verified: true,
       reviewedBy: 'QA & Operations',
-      reviewedDate: 'Nov 4, 2026',
+      reviewedDate: 'Dec 1, 2026',
+    },
+    {
+      itemKey: 'firebase_cloud_firestore',
+      sectionName: '12. Firebase Auth + Cloud Firestore (us-west1)',
+      requirement: 'Google Sign-In, Cloud Firestore database provisioned, and ESLint-verified firestore.rules (0 errors) deployed live.',
+      verified: true,
+      reviewedBy: 'Lead Software Engineer',
+      reviewedDate: 'Dec 1, 2026',
+    },
+    {
+      itemKey: 'persistent_media_vault',
+      sectionName: '13. Persistent Media Vault & HTTP 206 Range Streaming',
+      requirement: 'Server disk vault (/api/media/upload, /api/media/:id) verified live with HTTP 206 Range responses and 5 GB / 25 GB quota tracking.',
+      verified: true,
+      reviewedBy: 'Lead Software Engineer',
+      reviewedDate: 'Dec 1, 2026',
+    },
+    {
+      itemKey: 'analyst_comms_workflow',
+      sectionName: '14. Real-Time Interviewer ↔ Analyst Handoff Threads',
+      requirement: 'Live Firestore messaging threads, workflow states (recorded → verified), and Admin Sync Team Access verified.',
+      verified: true,
+      reviewedBy: 'Engineering Design Team',
+      reviewedDate: 'Dec 1, 2026',
+    },
+    {
+      itemKey: 'hub2_locked_physics',
+      sectionName: '15. Locked Hub 2 Ball Flight Physics & 1:1 Scale Notice',
+      requirement: 'PRD v3.1 SI 3D ODE solver (dt = 0.01s), fixed canvas scales, 1:1 display scale disclosure, and cloud shot sync verified intact.',
+      verified: true,
+      reviewedBy: 'Inventor & Computer Scientist',
+      reviewedDate: 'Dec 1, 2026',
     },
   ]);
 
@@ -152,20 +184,20 @@ export const ORDView: React.FC<ORDViewProps> = () => {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-800 text-white px-2 py-0.5 rounded">
-                  PRD v3.1 APPROVED · AS-IS BASELINE
+                  PRD v3.2 · FIELD-READY (5-INTERVIEW TRIAL)
                 </span>
                 <span className="text-[10px] font-mono font-bold text-emerald-950 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
-                  DOC ID: PRD-GDS-2026-V3.1-APPROVED
+                  DOC ID: PRD-GDS-2026-V3.2-FIELD-READY
                 </span>
                 <span className="text-[10px] font-bold text-indigo-900 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                  Hub 1 Research + Hub 2 Ball Flight Sim
+                  Hub 1 Cloud Vault + Hub 2 Ball Flight Sim
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight mt-1">
-                Stakeholder PRD & Research Validation Governance
+                Stakeholder PRD &amp; Phase 1 Field-Ready Governance
               </h2>
               <p className="text-xs text-slate-600 mt-0.5">
-                Approved by Project Management Team · Certified by Lead Computer Scientist · Formulated for Stakeholder Review
+                Cleared for Initial 5 Live Field Interviews · Certified by Engineering Design Team (Inventor, Computer Scientist, Software Engineer)
               </p>
             </div>
           </div>
@@ -322,7 +354,7 @@ export const ORDView: React.FC<ORDViewProps> = () => {
             }`}
           >
             <BookmarkCheck className="w-3.5 h-3.5" />
-            <span>1. Stakeholder PRD (Approved)</span>
+            <span>1. Stakeholder PRD (v3.2)</span>
           </button>
 
           <button
@@ -335,7 +367,7 @@ export const ORDView: React.FC<ORDViewProps> = () => {
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>2. Operational ORD (v3.0)</span>
+            <span>2. Operational ORD (v3.1)</span>
           </button>
 
           <button
@@ -361,7 +393,7 @@ export const ORDView: React.FC<ORDViewProps> = () => {
             }`}
           >
             <FileCheck2 className="w-3.5 h-3.5" />
-            <span>4. PM Sign-Off Gates (11/11)</span>
+            <span>4. Field-Ready Gates ({checklist.filter((c) => c.verified).length}/{checklist.length})</span>
           </button>
         </div>
       </div>
@@ -373,17 +405,17 @@ export const ORDView: React.FC<ORDViewProps> = () => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded">
-                  STAKEHOLDER EDITION
+                  FIELD-READY EDITION
                 </span>
                 <span className="text-[11px] text-slate-500 font-mono">
-                  Ref: PRD-GDS-2026-V3.1-APPROVED
+                  Ref: PRD-GDS-2026-V3.2-FIELD-READY
                 </span>
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
-                Product Requirements Document (PRD v3.1) — Dual-Hub Research &amp; As-Is Flight Studio
+                Product Requirements Document (PRD v3.2) — Phase 1 Cloud &amp; Dual-Hub Field Platform
               </h3>
               <p className="text-xs text-slate-500">
-                Authoritative reference document for Stakeholders, PM Leadership, Engineering, and Scientific Authorities
+                Authoritative reference document cleared for initial 5 live field interviews (Phase 1 Trial)
               </p>
             </div>
             <button
@@ -406,23 +438,23 @@ export const ORDView: React.FC<ORDViewProps> = () => {
                 PRODUCT REQUIREMENTS DOCUMENT (PRD)
               </h1>
               <div className="text-sm font-semibold text-emerald-900">
-                Golf Discovery Studio &amp; Golf Resistance Ball Discovery Studio — As-Is Specification v3.1
+                Golf Discovery Studio &amp; Golf Resistance Ball Discovery Studio — Phase 1 Field-Ready v3.2
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 mt-2 pt-2 border-t border-slate-200">
-                <div><strong className="text-slate-800">Doc ID:</strong> PRD-GDS-2026-V3.1</div>
-                <div><strong className="text-slate-800">Status:</strong> Approved As-Is Baseline</div>
-                <div><strong className="text-slate-800">Date:</strong> November 16, 2026</div>
-                <div><strong className="text-slate-800">Scope:</strong> Hub 1 + Hub 2</div>
+                <div><strong className="text-slate-800">Doc ID:</strong> PRD-GDS-2026-V3.2</div>
+                <div><strong className="text-slate-800">Status:</strong> Field-Ready (5-Interview Trial)</div>
+                <div><strong className="text-slate-800">Date:</strong> December 1, 2026</div>
+                <div><strong className="text-slate-800">Scope:</strong> Hub 1 Cloud + Hub 2</div>
               </div>
             </div>
 
             {/* Section 1: Executive Summary */}
             <section className="space-y-1.5">
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
-                <span>1. Executive Summary &amp; Dual-Hub Product Vision</span>
+                <span>1. Executive Summary &amp; Phase 1 Field-Ready Vision</span>
               </h2>
               <p>
-                <strong>Golf Discovery Studio (v3.1)</strong> locks two production hubs: <strong>Hub 1 (Field Customer Discovery)</strong>, validated across <strong>N = 20 intermediate golfers (M01–M20)</strong> and <strong>2 expert audits (C01, C04)</strong> with 5-cohort capacity (25 per cohort baseline, unlimited scaling), and <strong>Hub 2 (Golf Resistance Ball Discovery Studio)</strong>, the approved as-is Google Stitch–derived 3D aerodynamic simulator powered by <code>gemini-4-hydrogen</code> multimodal video telemetry and a calibrated <code>dt = 0.01s</code> SI 3D ODE physics solver.
+                <strong>Golf Discovery Studio (v3.2)</strong> is cleared for the <strong>initial 5 live field interviews (Phase 1 Trial, scaling to 15+ interviews and 125+ baseline)</strong> across two production hubs: <strong>Hub 1 (Field Customer Discovery + Analyst Cloud Vault)</strong>, backed by Firebase Auth (Google Login), Cloud Firestore (<code>us-west1</code>), an HTTP <code>206</code> Range-streaming Persistent Media Vault, and <code>gemini-4-hydrogen</code> + Gemini Files API qualitative extraction, and <strong>Hub 2 (Golf Resistance Ball Discovery Studio)</strong>, locked to the approved PRD v3.1 <code>dt = 0.01s</code> SI 3D ODE simulator and <code>1:1</code> display scale disclosure.
               </p>
             </section>
 
@@ -563,50 +595,50 @@ export const ORDView: React.FC<ORDViewProps> = () => {
                 5. Computer Scientist Cloud AI Qualitative Extraction Pipeline
               </h2>
               <p>
-                The platform executes the Computer Scientist qualitative extraction architecture utilizing the <code>@google/genai</code> SDK with <code>gemini-3.8-flash</code>:
+                The platform executes the upgraded qualitative extraction architecture utilizing the <code>@google/genai</code> SDK with <code>gemini-4-hydrogen</code> and the Gemini Files API (supporting full 20–35 min interviews with 120s timeout and zero silent heuristic fallback):
               </p>
               <div className="p-3 bg-slate-900 rounded-xl text-emerald-400 font-mono text-[10px] leading-relaxed overflow-x-auto">
                 <div className="text-slate-400 font-semibold mb-1">
                   Architecture Workflow:
                 </div>
-                <div>[ Recorded Video/Voice Blob (.webm / .mp4) ]</div>
+                <div>[ Recorded Video/Voice (.webm / .mp4) → Persistent Vault (/api/media/:id) ]</div>
                 <div className="pl-6 text-slate-500">│</div>
                 <div className="pl-6 text-slate-500">▼</div>
-                <div>Extract Compressed Audio (2–3 MB Base64 Payload)</div>
+                <div>Gemini Files API Upload (&gt; 8 MB) or Inline Stream (&lt;= 8 MB)</div>
                 <div className="pl-6 text-slate-500">│</div>
                 <div className="pl-6 text-slate-500">▼</div>
-                <div>Cloud AI Model (gemini-3.8-flash via @google/genai SDK)</div>
+                <div>Cloud AI Model (gemini-4-hydrogen via @google/genai SDK)</div>
                 <div className="pl-6 text-slate-500">│</div>
                 <div className="pl-6 text-slate-500">▼</div>
                 <div className="text-white">Structured JSON Output (5-Pillar Schema)</div>
-                <div className="text-slate-300">├── 1. Verbatim Transcript (with question anchoring & precise timestamps)</div>
-                <div className="text-slate-300">├── 2. Direct Quotable Soundbites (with psychological context & product takeaway)</div>
-                <div className="text-slate-300">├── 3. Identified Barriers & Friction Points (cost, time, intimidation, technique)</div>
-                <div className="text-slate-300">├── 4. Current Tools & Improvised Drills (sources, DIY hacks, abandonment reasons)</div>
-                <div className="text-slate-300">└── 5. Sentiment Analysis (Enthusiastic %, Frustrated %, Hesitant % & key moments)</div>
+                <div className="text-slate-300">├── 1. Verbatim Transcript (with question anchoring &amp; precise timestamps)</div>
+                <div className="text-slate-300">├── 2. Direct Quotable Soundbites (with psychological context &amp; product takeaway)</div>
+                <div className="text-slate-300">├── 3. Identified Barriers &amp; Friction Points (cost, time, intimidation, technique)</div>
+                <div className="text-slate-300">├── 4. Current Tools &amp; Improvised Drills (sources, DIY hacks, abandonment reasons)</div>
+                <div className="text-slate-300">└── 5. Sentiment Analysis (Enthusiastic %, Frustrated %, Hesitant % &amp; key moments)</div>
               </div>
             </section>
 
             {/* Section 6: Layout & Field Ergonomics */}
             <section className="space-y-1.5">
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                6. Layout & Field Ergonomics
+                6. Layout &amp; Field Ergonomics
               </h2>
               <ul className="list-disc pl-4 space-y-1">
-                <li><strong>Spacious 4-Tab Navigation:</strong> Equal 25% width on mobile (Roster, Interview, Review, Hub) with 20px icons and clear active highlights.</li>
-                <li><strong>Dedicated "Second Screen" Hub:</strong> Houses Post-Interview tools (AI Transcriber, All Cohorts Dashboard, Storage & Email, PRD/ORD Review) away from the active interview screen.</li>
+                <li><strong>Spacious 5-Tab Navigation:</strong> Roster, Live Interview, Review, Hub 1 (Research + Analyst &amp; Vault), and Hub 2 (Ball Flight Sim).</li>
+                <li><strong>Analyst &amp; Cloud Vault Workspace:</strong> Live Interviewer ↔ Analyst threads, workflow pipeline (<code>recorded → transcribed → ready_for_analyst → sim_linked → verified</code>), and Phase 1 5-interview quota telemetry.</li>
                 <li><strong>Hands-Free Field Shortcuts:</strong> <code>[Space]</code> toggles recording; <code>[Alt+→]</code> next question; <code>[Alt+←]</code> previous question; <code>[Alt+Q]</code> captures quotes.</li>
-                <li><strong>Interactive Video Seeking:</strong> Clicking any timestamp in the verbatim transcript immediately seeks the video player to that moment.</li>
+                <li><strong>Interactive HTTP 206 Video Seeking:</strong> Clicking any timestamp in the verbatim transcript or Analyst thread immediately seeks Range-streamed playback.</li>
               </ul>
             </section>
 
             {/* Section 7: Data Retention & Persistence */}
             <section className="space-y-1.5">
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                7. Data Retention & Persistence
+                7. Three-Tier Data Retention, Cloud Sync &amp; Persistence
               </h2>
               <p>
-                Dual-tier persistence is established: all sessions, question responses, and AI qualitative outputs are written to the server file database at <code>./data/study_store.json</code> with simultaneous client backup. Storage email supports customizable dispatch, CSV spreadsheet generation, and JSON datasets.
+                Three-tier persistence is active: Firebase Auth (Google Login) + Cloud Firestore (<code>us-west1</code>, hardened <code>firestore.rules</code>) syncs sessions, Analyst messages, and Hub 2 shots across devices; Express disk storage (<code>./data/study_store.json</code> + <code>./data/media/</code> HTTP 206 vault) persists all binary videos; and client <code>localStorage</code> provides offline field continuity alongside CSV/JSON exports.
               </p>
             </section>
 
@@ -643,23 +675,30 @@ export const ORDView: React.FC<ORDViewProps> = () => {
                     <tr>
                       <td className="p-2 font-bold text-slate-900">Project Management Team</td>
                       <td className="p-2">PMO Lead / Project Director</td>
-                      <td className="p-2 text-center font-bold text-emerald-800 bg-emerald-50">APPROVED (PRD)</td>
-                      <td className="p-2 text-slate-600">Nov 16, 2026</td>
-                      <td className="p-2 text-slate-600">PRD v3.1 as-is baseline approved; remaining ORD production gates tracked for final sign-off.</td>
+                      <td className="p-2 text-center font-bold text-emerald-800 bg-emerald-50">CLEARED (5-TRIAL)</td>
+                      <td className="p-2 text-slate-600">Dec 1, 2026</td>
+                      <td className="p-2 text-slate-600">PRD v3.2 + ORD v3.1 (15/15 gates) approved for immediate initial 5 live field interviews.</td>
+                    </tr>
+                    <tr>
+                      <td className="p-2 font-bold text-slate-900">Inventor / Product Vision</td>
+                      <td className="p-2">Engineering Design Team (Inventor)</td>
+                      <td className="p-2 text-center font-bold text-emerald-800 bg-emerald-50">APPROVED</td>
+                      <td className="p-2 text-slate-600">Dec 1, 2026</td>
+                      <td className="p-2 text-slate-600">Locked Hub 2 Golf Resistance flight physics &amp; Phase 1 initial 5-interview trial confirmed.</td>
                     </tr>
                     <tr>
                       <td className="p-2 font-bold text-slate-900">Lead Computer Scientist</td>
                       <td className="p-2">Principal Research Scientist</td>
                       <td className="p-2 text-center font-bold text-emerald-800 bg-emerald-50">CERTIFIED</td>
-                      <td className="p-2 text-slate-600">Nov 16, 2026</td>
-                      <td className="p-2 text-slate-600">76 Mom-Test Qs, gemini-3.8-flash &amp; gemini-4-hydrogen pipelines, SI 3D ODE calibration.</td>
+                      <td className="p-2 text-slate-600">Dec 1, 2026</td>
+                      <td className="p-2 text-slate-600">76 Mom-Test Qs, gemini-4-hydrogen + Files API pipelines, SI 3D ODE calibration.</td>
                     </tr>
                     <tr>
                       <td className="p-2 font-bold text-slate-900">Lead Software Engineer</td>
                       <td className="p-2">Full-Stack Software Engineer</td>
                       <td className="p-2 text-center font-bold text-emerald-800 bg-emerald-50">VERIFIED</td>
-                      <td className="p-2 text-slate-600">Nov 16, 2026</td>
-                      <td className="p-2 text-slate-600">Hub 1 + Hub 2 full-stack build, /api/flight-shots, 0 lint/compile errors.</td>
+                      <td className="p-2 text-slate-600">Dec 1, 2026</td>
+                      <td className="p-2 text-slate-600">Firebase Auth + Firestore (us-west1), HTTP 206 Media Vault, live AI verification, 0 errors.</td>
                     </tr>
                     <tr>
                       <td className="p-2 font-bold text-slate-900">Executive &amp; Stakeholder Board</td>
@@ -676,16 +715,16 @@ export const ORDView: React.FC<ORDViewProps> = () => {
         </div>
       )}
 
-      {/* SECTION 2: OPERATIONAL REQUIREMENTS DOCUMENT (ORD v3.0) */}
+      {/* SECTION 2: OPERATIONAL REQUIREMENTS DOCUMENT (ORD v3.1 FIELD-READY) */}
       {activeSection === 'ord' && (
         <div className="border border-slate-200 rounded-2xl p-5 bg-white shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200">
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Operational Requirements Document (ORD v3.0) — Complete Specification
+                Operational Requirements Document (ORD v3.1) — Phase 1 Field-Ready Specification
               </h3>
               <p className="text-xs text-slate-500">
-                Technical build specification and system operational protocols
+                Cleared for Initial 5 Live Field Interviews · December 1, 2026
               </p>
             </div>
             <button
@@ -704,105 +743,87 @@ export const ORDView: React.FC<ORDViewProps> = () => {
           >
             <div className="border-b border-slate-200 pb-2">
               <h1 className="text-base font-bold text-slate-900">
-                OPERATIONAL REQUIREMENTS DOCUMENT (ORD)
+                OPERATIONAL REQUIREMENTS DOCUMENT (ORD v3.1)
               </h1>
-              <div className="text-[11px] text-slate-500">
-                Golf Discovery Studio · Field Prototype Release (Effective: Immediate Field Rollout)
+              <div className="text-[11px] text-emerald-900 font-semibold">
+                Golf Discovery Studio · Phase 1 Field-Ready Platform (Cleared for Initial 5 Field Interviews · Dec 1, 2026)
               </div>
             </div>
 
             <section>
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                1. System Objectives & Transition to Field Operations
+                1. System Objectives &amp; Phase 1 Field-Ready Go-Live
               </h2>
               <p>
-                This Operational Requirements Document (ORD) establishes the functional and methodological specifications for Golf Discovery Studio. In response to project directives, all simulated stakeholder walkthrough components have been removed. The application is now fully prepared as a production field prototype to conduct live customer discovery interviews.
+                This Operational Requirements Document (ORD v3.1) certifies Golf Discovery Studio &amp; Golf Resistance Ball Discovery Studio for immediate field operations beginning with the <strong>initial 5 live customer discovery interviews (Phase 1 Trial, 5 GB free tier)</strong>, with a direct scale path to 15+ interviews (25 GB) and 125+ full 5-cohort study volume.
               </p>
             </section>
 
             <section>
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                2. 5-Cohort Architecture & 25-Interview Quota Targets
+                2. 5-Cohort Architecture, Phase 1 Trial &amp; Unlimited Scaling
               </h2>
               <p>
-                Interviews are conducted across five distinct cohorts, each with an independent target quota of 25 completed interviews (125 total baseline quota):
+                Interviews are conducted across five distinct cohorts (25-interview baseline quota per cohort, 125 total, unlimited capacity), with live Phase 1 progress tracking for the initial 5 trial interviews inside <strong>Analyst &amp; Vault</strong>:
               </p>
               <ul className="list-disc pl-4 space-y-1">
-                <li><strong>Aspiring Golfer (Target: 25):</strong> Investigates psychological intimidation, misconception barriers, access friction, and early guidance preferences.</li>
-                <li><strong>Inexperienced / Novice Golfer (Target: 25):</strong> Explores practice routines, self-guided instruction, early slice frustration, and why gear is abandoned.</li>
-                <li><strong>Amateur Golfer (Target: 25):</strong> Analyzes makeshift home hacks, training aid graveyards, progress measurement, and course transfer failure.</li>
-                <li><strong>Mid-Level Golfer (Target: 25):</strong> Focuses on kinematic plateaus, quantifiable biofeedback, launch monitors, and equipment vs coaching decisions.</li>
-                <li><strong>Professional Coach / Instructor (Target: 25):</strong> Captures biomechanical injury prevention, kinetic sequence coaching, student compliance, and safe aid design.</li>
+                <li><strong>Aspiring Golfer (25 Qs):</strong> Psychological intimidation, misconception barriers, access friction, and early guidance preferences.</li>
+                <li><strong>Inexperienced / Novice Golfer (15 Qs):</strong> Practice routines, self-guided instruction, early slice frustration, and why gear is abandoned.</li>
+                <li><strong>Amateur Golfer (12 Qs):</strong> Makeshift home hacks, training aid graveyards, progress measurement, and course transfer failure.</li>
+                <li><strong>Mid-Level Golfer (12 Qs):</strong> Kinematic plateaus, quantifiable biofeedback, launch monitors, and equipment vs coaching decisions.</li>
+                <li><strong>Professional Coach / Instructor (12 Qs):</strong> Biomechanical injury prevention, kinetic sequence coaching, student compliance, and safe aid design.</li>
               </ul>
-              <p className="mt-1">
-                <strong>Unlimited Interview Volume:</strong> The platform supports unlimited participant interviews per cohort without artificial system caps.
+            </section>
+
+            <section>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
+                3. Computer Scientist Question Approval &amp; Empirical Integrity
+              </h2>
+              <p>
+                All 76 questions across the five cohorts are audited and certified by the Lead Computer Scientist under non-leading, past-behavior discovery protocols (<em>The Mom Test</em>) to eliminate confirmation bias.
               </p>
             </section>
 
             <section>
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                3. Computer Scientist Question Approval & Empirical Integrity
+                4. Persistent Media Vault (HTTP 206) &amp; Production AI Pipeline (gemini-4-hydrogen)
               </h2>
               <p>
-                As required by scientific leadership, all 76 questions across the five cohorts have been audited and certified by the Computer Scientist. Questions strictly follow non-leading, behavior-oriented discovery protocols (The Mom Test methodology) to prevent confirmation bias and capture verifiable past actions.
-              </p>
-            </section>
-
-            <section>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                4. Video & Voice Studio Infrastructure & Cloud AI Pipeline
-              </h2>
-              <p>
-                The platform includes integrated WebRTC media recording (video/webm and audio/webm) compatible with both laptop webcams and mobile smartphone cameras. Features include live camera viewfinders, audio frequency visualizers, front/rear camera switching, and local media playback/download.
+                WebRTC recordings and uploaded clips automatically persist to the server Media Vault (<code>./data/media/</code>, 500 MB/clip limit) with <strong>HTTP 206 Partial Content</strong> Range streaming for instant timestamp seeking. Both Hub 1 qualitative transcription (<code>120s</code> timeout) and Hub 2 swing telemetry (<code>90s</code> timeout) run live on <code>gemini-4-hydrogen</code> + Gemini Files API with zero silent fallbacks.
               </p>
               <div className="mt-2 p-3 bg-slate-900 rounded-xl text-emerald-400 font-mono text-[10px] leading-relaxed overflow-x-auto">
                 <div className="text-slate-400 font-semibold mb-1">
-                  Computer Scientist Qualitative Extraction Architecture:
+                  Production Field Pipeline Architecture:
                 </div>
-                <div>[ Recorded Video/Voice Blob (.webm) ]</div>
+                <div>[ WebRTC Capture / Uploaded Clip → POST /api/media/upload ]</div>
                 <div className="pl-6 text-slate-500">│</div>
                 <div className="pl-6 text-slate-500">▼</div>
-                <div>Extract Compressed Audio (2–3 MB base64 payload)</div>
+                <div>Persistent Media Vault (HTTP 206 Range Streaming + Gemini Files API)</div>
                 <div className="pl-6 text-slate-500">│</div>
                 <div className="pl-6 text-slate-500">▼</div>
-                <div>Cloud AI Multimodal Model (gemini-3.8-flash)</div>
+                <div>Cloud AI Multimodal Model (gemini-4-hydrogen via GOLF_STUDIO_GEMINI_KEY)</div>
                 <div className="pl-6 text-slate-500">│</div>
                 <div className="pl-6 text-slate-500">▼</div>
-                <div className="text-white">Structured JSON Output</div>
-                <div className="text-slate-300">├── 1. Verbatim Transcript (with question anchoring & timestamps)</div>
-                <div className="text-slate-300">├── 2. Direct Quotable Soundbites</div>
-                <div className="text-slate-300">├── 3. Identified Barriers & Friction Points</div>
-                <div className="text-slate-300">├── 4. Current Tools & Improvised Drills</div>
-                <div className="text-slate-300">└── 5. Sentiment (Enthusiastic, Frustrated, Hesitant)</div>
-              </div>
-
-              <div className="text-[11px] text-slate-600 space-y-1 mt-2">
-                <b>Computer Scientist Ergonomics & User Usability (UU) Layout:</b>
-                <ul className="list-disc pl-4 space-y-0.5">
-                  <li><b>Hands-Free Field Shortcuts:</b> [Space] toggle record/pause; [Alt+→] next question; [Alt+←] previous question; [Alt+Q] quote capture.</li>
-                  <li><b>Synchronized Video Seeking:</b> Clicking any timestamp in the verbatim transcript immediately seeks the video to that moment.</li>
-                  <li><b>Dedicated Video Transcriber Hub:</b> Dedicated tab for processing current recordings, archived study sessions, or uploaded video files (.webm, .mp4).</li>
-                  <li><b>1-Click In-Dashboard Transcription:</b> Instant qualitative extraction directly from the session archive without losing context.</li>
-                </ul>
+                <div className="text-white">Structured Outputs + Cloud Firestore Sync</div>
+                <div className="text-slate-300">├── Hub 1: 5-Pillar Qualitative JSON + Real-Time Interviewer ↔ Analyst Thread</div>
+                <div className="text-slate-300">└── Hub 2: Swing Telemetry Extraction → Locked SI 3D ODE Ball Flight Sim</div>
               </div>
             </section>
 
             <section>
               <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                5. Storage Architecture & Designated Email Delivery
+                5. Three-Tier Persistence, Cloud Auth &amp; Field Interview #1 Protocol
               </h2>
               <p>
-                Dual-tier persistence is established: all sessions, question responses, and transcripts are saved to a file-backed JSON database on the Express server (<code>./data/study_store.json</code>) with simultaneous client storage. A configurable storage email enables 1-tap dispatch of formatted study digests, CSV spreadsheets, and JSON raw datasets.
+                <strong>Tier 1:</strong> Firebase Auth (Google Sign-In) + Cloud Firestore (<code>us-west1</code>) with ESLint-verified <code>firestore.rules</code>. <strong>Tier 2:</strong> Express file DB (<code>./data/study_store.json</code>) + Media Vault. <strong>Tier 3:</strong> Client offline cache + CSV/JSON/email dispatch.
               </p>
-            </section>
-
-            <section>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                6. Cross-Device Responsiveness (Laptop & Mobile)
-              </h2>
-              <p>
-                The system delivers dedicated layouts for laptop (wide split-screen interview studio) and mobile devices (single-column touch interface with camera flip), switchable instantly via header controls.
-              </p>
+              <ol className="list-decimal pl-4 space-y-1 mt-1">
+                <li>Click <strong>Google Sign-In</strong> in the header with <code>mlfdavis42@gmail.com</code> to activate cloud sync.</li>
+                <li>Open <strong>Roster</strong>, select the participant, and click <strong>Start Full Interview</strong>.</li>
+                <li>Verify the live green <code>MIC OK</code> level bar and press <strong>Start Video &amp; Voice Recording</strong>.</li>
+                <li>Stop recording (confirm <em>Saved to Persistent Media Vault</em>), run <strong>AI Analysis</strong>, and save the session.</li>
+                <li>Open <strong>Hub 1 → Analyst &amp; Vault</strong> to post timestamped handoff notes or send swing video to <strong>Hub 2 · Ball Sim</strong>.</li>
+              </ol>
             </section>
           </div>
         </div>
@@ -917,7 +938,7 @@ export const ORDView: React.FC<ORDViewProps> = () => {
                 </h3>
               </div>
               <p className="text-xs text-slate-500">
-                11-point operational verification matrix certified by PM Team & Engineering
+                15-point Phase 1 Field-Ready verification matrix certified by the Engineering Design Team &amp; PMO
               </p>
             </div>
 
@@ -963,10 +984,10 @@ export const ORDView: React.FC<ORDViewProps> = () => {
           <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-950 flex items-center justify-between flex-wrap gap-2">
             <span className="font-medium flex items-center gap-1.5">
               <CheckCheck className="w-4 h-4 text-emerald-700" />
-              <span>All 11 PM verification checks completed. Ready for immediate live customer discovery interviews.</span>
+              <span>All {checklist.length} Phase 1 Field-Ready verification gates completed. Cleared for initial 5 live field interviews.</span>
             </span>
             <span className="font-bold text-emerald-900 uppercase tracking-wider text-[10px] bg-emerald-200/70 px-2 py-0.5 rounded">
-              STATUS: CLEARED FOR ROLLOUT
+              STATUS: CLEARED FOR 5-INTERVIEW FIELD TRIAL
             </span>
           </div>
         </div>
