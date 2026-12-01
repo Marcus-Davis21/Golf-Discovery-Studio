@@ -20,15 +20,34 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// Initialize Gemini Client
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
+// Resolve active Gemini API key (supports custom GOLF_STUDIO_GEMINI_KEY secret override ahead of GEMINI_API_KEY)
+function isUsableKey(val?: string): boolean {
+  const k = (val || '').trim();
+  return k.length > 10 && !k.includes('MY_GEMINI_API_KEY') && !k.startsWith('placeholder');
+}
+
+function getActiveGeminiConfig(): { apiKey: string; keySource: 'GOLF_STUDIO_GEMINI_KEY' | 'GEMINI_API_KEY' | 'NONE' } {
+  const customKey = (process.env.GOLF_STUDIO_GEMINI_KEY || '').trim();
+  if (isUsableKey(customKey)) {
+    return { apiKey: customKey, keySource: 'GOLF_STUDIO_GEMINI_KEY' };
+  }
+  const defaultKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (isUsableKey(defaultKey)) {
+    return { apiKey: defaultKey, keySource: 'GEMINI_API_KEY' };
+  }
+  return { apiKey: '', keySource: 'NONE' };
+}
+
+function getGeminiClient(apiKey: string) {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
     },
-  },
-});
+  });
+}
 
 interface StoreData {
   sessions: any[];
@@ -84,6 +103,79 @@ function writeDb(data: StoreData) {
 // REST Endpoints
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
+});
+
+// Verify active Gemini API key connectivity without exposing secret values
+app.get('/api/ai/verify-key', async (_req, res) => {
+  const { apiKey: rawKey, keySource } = getActiveGeminiConfig();
+  const keyConfigured = Boolean(rawKey);
+
+  const keyFormat = rawKey.startsWith('AIza')
+    ? 'AIza (AI Studio)'
+    : rawKey.startsWith('AQ.')
+    ? 'AQ. (Vertex/Express)'
+    : rawKey.length > 0
+    ? 'OTHER'
+    : 'NONE';
+
+  if (!keyConfigured) {
+    return res.json({
+      ok: false,
+      keyConfigured: false,
+      keySource,
+      keyFormat,
+      status: 'MISSING_KEY',
+      message: 'Neither GOLF_STUDIO_GEMINI_KEY nor GEMINI_API_KEY is configured in the server environment.',
+    });
+  }
+
+  const attempts: any[] = [];
+  const configs = [
+    { label: 'gemini-dev-api:gemini-4-hydrogen', opts: { apiKey: rawKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } }, model: 'gemini-4-hydrogen' },
+    { label: 'gemini-dev-api:gemini-3.8-flash', opts: { apiKey: rawKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } }, model: 'gemini-3.8-flash' },
+    { label: 'vertex-express:gemini-4-hydrogen', opts: { vertexai: true, apiKey: rawKey }, model: 'gemini-4-hydrogen' },
+  ];
+
+  for (const cfg of configs) {
+    try {
+      const client = new GoogleGenAI(cfg.opts as any);
+      const response = await client.models.generateContent({
+        model: cfg.model,
+        contents: 'Reply with OK.',
+      });
+      attempts.push({
+        mode: cfg.label,
+        ok: true,
+        replyPreview: (response.text || '').trim().slice(0, 24),
+      });
+      return res.json({
+        ok: true,
+        keyConfigured: true,
+        keySource,
+        keyFormat,
+        keyLength: rawKey.length,
+        activeMode: cfg.label,
+        attempts,
+      });
+    } catch (err: any) {
+      const msg = String(err?.message || err || 'Unknown error').replace(rawKey, '[REDACTED]');
+      attempts.push({
+        mode: cfg.label,
+        ok: false,
+        status: err?.status || err?.code || 'ERROR',
+        message: msg.slice(0, 500),
+      });
+    }
+  }
+
+  return res.json({
+    ok: false,
+    keyConfigured: true,
+    keySource,
+    keyFormat,
+    keyLength: rawKey.length,
+    attempts,
+  });
 });
 
 // Download Full Operational Requirements Document (ORD / PM Review)
@@ -448,10 +540,11 @@ app.post('/api/ai/transcribe-analyze', async (req, res) => {
   } = req.body || {};
 
   try {
-    const rawKey = process.env.GEMINI_API_KEY?.trim() || '';
-    const hasApiKey = rawKey.length > 10 && !rawKey.includes('MY_GEMINI_API_KEY') && !rawKey.startsWith('placeholder');
+    const { apiKey } = getActiveGeminiConfig();
+    const hasApiKey = Boolean(apiKey);
 
     if (hasApiKey) {
+      const aiClient = getGeminiClient(apiKey);
       // Build multimodal parts
       const parts: any[] = [];
 
@@ -488,7 +581,7 @@ Return strictly valid JSON adhering to the specified schema.`;
       parts.push({ text: promptText });
 
       // Call Gemini API with timeout protection
-      const geminiCall = ai.models.generateContent({
+      const geminiCall = aiClient.models.generateContent({
         model: 'gemini-3.8-flash',
         contents: { parts },
         config: {
@@ -816,13 +909,11 @@ app.post('/api/ai/video-flight-telemetry', async (req, res) => {
   } = req.body || {};
 
   try {
-    const rawKey = process.env.GEMINI_API_KEY?.trim() || '';
-    const hasApiKey =
-      rawKey.length > 10 &&
-      !rawKey.includes('MY_GEMINI_API_KEY') &&
-      !rawKey.startsWith('placeholder');
+    const { apiKey } = getActiveGeminiConfig();
+    const hasApiKey = Boolean(apiKey);
 
     if (hasApiKey && (videoBase64 || frameBase64)) {
+      const aiClient = getGeminiClient(apiKey);
       const parts: any[] = [];
 
       if (videoBase64 && typeof videoBase64 === 'string') {
@@ -866,7 +957,7 @@ Return strictly valid JSON matching the schema.`;
 
       parts.push({ text: promptText });
 
-      const geminiCall = ai.models.generateContent({
+      const geminiCall = aiClient.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: { parts },
         config: {
