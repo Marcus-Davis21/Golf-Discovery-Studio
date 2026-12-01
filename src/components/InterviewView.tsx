@@ -45,7 +45,7 @@ interface InterviewViewProps {
   onResumeRecording: () => void;
   onStopRecording: () => void;
   mediaBlobUrl?: string;
-  onMediaRecorded?: (blobUrl: string, sizeKb: number) => void;
+  onMediaRecorded?: (blobUrl: string, sizeKb: number, mediaAssetId?: string) => void;
   // Per-question responses
   responses: Record<number, QuestionResponse>;
   onSaveQuestionResponse: (index: number, response: Partial<QuestionResponse>) => void;

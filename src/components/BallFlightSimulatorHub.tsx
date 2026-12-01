@@ -76,6 +76,7 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
   const [selectedSessionId, setSelectedSessionId] = useState<string>(sessionsWithMedia[0]?.id || '');
   const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string>('');
   const [uploadedVideoName, setUploadedVideoName] = useState<string>('');
+  const [uploadedMediaAssetId, setUploadedMediaAssetId] = useState<string | undefined>(undefined);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [showReticleOverlay, setShowReticleOverlay] = useState<boolean>(true);
 
@@ -92,7 +93,7 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
   // Clean up local object URL
   useEffect(() => {
     return () => {
-      if (uploadedVideoUrl) {
+      if (uploadedVideoUrl && uploadedVideoUrl.startsWith('blob:')) {
         URL.revokeObjectURL(uploadedVideoUrl);
       }
     };
@@ -746,20 +747,43 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
     setTelemetryError(null);
   };
 
-  // --- Video File Upload Handler ---
-  const handleVideoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // --- Video File Upload Handler (Persists to Phase 1 Media Vault) ---
+  const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (uploadedVideoUrl) {
+    if (uploadedVideoUrl && uploadedVideoUrl.startsWith('blob:')) {
       URL.revokeObjectURL(uploadedVideoUrl);
     }
-    const url = URL.createObjectURL(file);
+    const previewUrl = URL.createObjectURL(file);
     setUploadedFile(file);
-    setUploadedVideoUrl(url);
+    setUploadedVideoUrl(previewUrl);
     setUploadedVideoName(file.name);
+    setUploadedMediaAssetId(undefined);
     setVideoSourceMode('upload');
     setVideoTelemetry(null);
     setTelemetryError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('category', 'simulation');
+      formData.append('mimeType', file.type || 'video/webm');
+      if (activeParticipantName) formData.append('participantName', activeParticipantName);
+
+      const uploadRes = await fetch('/api/media/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      if (uploadRes.ok) {
+        const json = await uploadRes.json();
+        if (json?.success && json?.asset?.url) {
+          setUploadedVideoUrl(json.asset.url);
+          setUploadedMediaAssetId(json.asset.id);
+        }
+      }
+    } catch (uploadErr) {
+      console.warn('Hub 2 vault upload failed, using local preview:', uploadErr);
+    }
   };
 
   // --- Capture Current Video Frame & Analyze Video Trajectory via Server Gemini API ---
@@ -772,6 +796,13 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
       let frameBase64: string | undefined;
       let videoBase64: string | undefined;
       let mimeType = 'video/webm';
+
+      // Prefer persistent Vault mediaAssetId (server streams via Gemini Files API)
+      const urlMatch = effectiveVideoUrl?.match(/^\/api\/media\/([a-zA-Z0-9_\-]+)$/);
+      const mediaAssetId =
+        urlMatch?.[1] ||
+        (videoSourceMode === 'upload' ? uploadedMediaAssetId : undefined) ||
+        (videoSourceMode === 'session' ? selectedSession?.simVideoAssetId || selectedSession?.mediaAssetId : undefined);
 
       // Extract visual keyframe from the video player if loaded
       const videoEl = videoRef.current;
@@ -790,8 +821,8 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
         }
       }
 
-      // Read video blob if small enough (< 12MB) so Gemini analyzes full motion
-      if (effectiveVideoUrl) {
+      // Only encode base64 when no persistent mediaAssetId is available
+      if (!mediaAssetId && effectiveVideoUrl) {
         try {
           const blobRes = await fetch(effectiveVideoUrl);
           const blob = await blobRes.blob();
@@ -813,6 +844,7 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          mediaAssetId,
           videoBase64,
           frameBase64,
           mimeType,
@@ -824,11 +856,11 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
         }),
       });
 
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(`Telemetry API error: HTTP ${res.status}`);
+        throw new Error(json?.error || `Telemetry API error: HTTP ${res.status}`);
       }
 
-      const json = await res.json();
       if (json.success && json.data) {
         const extracted: VideoFlightExtraction = json.data;
         setVideoTelemetry(extracted);
@@ -856,7 +888,7 @@ export const BallFlightSimulatorHub: React.FC<BallFlightSimulatorHubProps> = ({
           });
         }, 120);
       } else {
-        throw new Error('Invalid telemetry extraction response');
+        throw new Error(json?.error || 'Invalid telemetry extraction response');
       }
     } catch (err: any) {
       setTelemetryError(err?.message || 'Unable to extract video telemetry');

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   PostInterviewSubTab,
   SavedSession,
@@ -14,19 +14,18 @@ import { ORDView } from './ORDView';
 import { MidLevelMarketFitView } from './MidLevelMarketFitView';
 import { StakeholderMemorandumView } from './StakeholderMemorandumView';
 import { ExecutiveReviewView } from './ExecutiveReviewView';
+import { AnalystCommsHub } from './AnalystCommsHub';
 import {
   Sparkles,
   BarChart3,
   Database,
   ShieldCheck,
-  Cpu,
   Layers,
   ArrowLeft,
-  CheckCircle2,
-  ChevronRight,
   Target,
   Briefcase,
   FileCheck,
+  MessageSquare,
 } from 'lucide-react';
 
 interface PostInterviewHubProps {
@@ -40,6 +39,15 @@ interface PostInterviewHubProps {
   activeParticipantName?: string;
   activeCohortId?: CohortId;
   onUpdateSessionAnalysis: (sessionId: string, analysis: AIQualitativeAnalysis) => void;
+  onUpdateSessionMeta: (
+    sessionId: string,
+    updates: Partial<
+      Pick<
+        SavedSession,
+        'workflowStatus' | 'analystSummary' | 'mediaAssetId' | 'mediaUrl' | 'mediaBlobUrl' | 'simVideoAssetId' | 'simVideoUrl'
+      >
+    >
+  ) => Promise<void> | void;
   onNavigateToInterview: () => void;
   // Dashboard props
   sessionCount: number;
@@ -70,6 +78,7 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
   activeParticipantName,
   activeCohortId,
   onUpdateSessionAnalysis,
+  onUpdateSessionMeta,
   onNavigateToInterview,
   sessionCount,
   activeCohortName,
@@ -86,6 +95,8 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
   onSendVideoToFlightSim,
   onNavigateToHub2,
 }) => {
+  const [preselectedTranscriberSessionId, setPreselectedTranscriberSessionId] = useState<string | undefined>(undefined);
+
   const subTabs: {
     id: PostInterviewSubTab;
     title: string;
@@ -94,6 +105,14 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
     badge?: string;
     badgeColor?: string;
   }[] = [
+    {
+      id: 'analyst_hub',
+      title: 'Analyst & Vault',
+      subtitle: 'Live team handoff, cloud sync & media',
+      icon: <MessageSquare className="w-5 h-5 text-emerald-700 shrink-0" />,
+      badge: 'Phase 1 Live',
+      badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold',
+    },
     {
       id: 'transcribe',
       title: 'AI Transcriber',
@@ -152,6 +171,11 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
     },
   ];
 
+  const handleOpenInTranscriber = (sessionId?: string) => {
+    setPreselectedTranscriberSessionId(sessionId);
+    onSubTabChange('transcribe');
+  };
+
   return (
     <div className="space-y-4">
       {/* Second Screen Navigation Banner */}
@@ -171,7 +195,7 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-0.5">
-                Research Intelligence & Operations
+                Research Intelligence &amp; Operations
               </h2>
             </div>
           </div>
@@ -197,8 +221,8 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
           </div>
         </div>
 
-        {/* Spacious 5-Tab Post-Interview Selector with Large Visible Icons */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mt-3.5 pt-3 border-t border-white/15">
+        {/* Post-Interview Sub-Tab Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3.5 pt-3 border-t border-white/15">
           {subTabs.map((tab) => {
             const isActive = activeSubTab === tab.id;
             return (
@@ -249,9 +273,19 @@ export const PostInterviewHub: React.FC<PostInterviewHubProps> = ({
 
       {/* Render the Active Second-Screen View */}
       <div className="pt-1">
+        {activeSubTab === 'analyst_hub' && (
+          <AnalystCommsHub
+            savedSessions={savedSessions}
+            onUpdateSessionMeta={onUpdateSessionMeta}
+            onOpenInTranscriber={handleOpenInTranscriber}
+            onSendVideoToFlightSim={onSendVideoToFlightSim}
+          />
+        )}
+
         {activeSubTab === 'transcribe' && (
           <TranscriberView
             savedSessions={savedSessions}
+            initialSessionId={preselectedTranscriberSessionId}
             activeRecordingBlobUrl={activeRecordingBlobUrl}
             activeRecordingType={activeRecordingType}
             activeRecordingSeconds={activeRecordingSeconds}

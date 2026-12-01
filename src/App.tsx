@@ -24,21 +24,29 @@ import { InterviewView } from './components/InterviewView';
 import { ReviewView } from './components/ReviewView';
 import { PostInterviewHub } from './components/PostInterviewHub';
 import { BallFlightSimulatorHub } from './components/BallFlightSimulatorHub';
-import { TranscriberView } from './components/TranscriberView';
-import { DashboardView } from './components/DashboardView';
-import { StorageView } from './components/StorageView';
-import { ORDView } from './components/ORDView';
+import { useFirebaseAuth } from './contexts/FirebaseAuthContext';
+import { extractMediaAssetIdFromUrl } from './firebase';
 
 export default function App() {
+  const {
+    cloudReady,
+    cloudSessions,
+    saveSessionToCloud,
+    updateSessionInCloud,
+    deleteSessionFromCloud,
+    saveFlightShotToCloud,
+  } = useFirebaseAuth();
+
   // Navigation & Viewport State
   const [activeTab, setActiveTab] = useState<TabType>('participants');
-  const [postInterviewSubTab, setPostInterviewSubTab] = useState<PostInterviewSubTab>('dashboard');
+  const [postInterviewSubTab, setPostInterviewSubTab] = useState<PostInterviewSubTab>('analyst_hub');
   const [selectedCohortId, setSelectedCohortId] = useState<CohortId>('aspiring');
   const [isFullInterview, setIsFullInterview] = useState<boolean>(true);
 
   // Unified navigation handler supporting both primary tabs and direct second-screen routing
   const handleTabChange = (tab: TabType) => {
     if (
+      tab === 'analyst_hub' ||
       tab === 'transcribe' ||
       tab === 'dashboard' ||
       tab === 'storage' ||
@@ -103,6 +111,7 @@ export default function App() {
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [recordedSeconds, setRecordedSeconds] = useState<number>(0);
   const [mediaBlobUrl, setMediaBlobUrl] = useState<string>('');
+  const [mediaAssetId, setMediaAssetId] = useState<string | undefined>(undefined);
   const [mediaSizeKb, setMediaSizeKb] = useState<number>(0);
 
   // Saved Sessions Persistence
@@ -171,6 +180,30 @@ export default function App() {
     loadFromServer();
   }, []);
 
+  // Merge live Cloud Firestore sessions with local/server sessions whenever cloudSessions updates
+  useEffect(() => {
+    if (!cloudReady || cloudSessions.length === 0) return;
+    setSavedSessions((prev) => {
+      const mergedMap = new Map<string, SavedSession>();
+      for (const localS of prev) {
+        mergedMap.set(localS.id, localS);
+      }
+      for (const cloudS of cloudSessions) {
+        const existing = mergedMap.get(cloudS.id);
+        mergedMap.set(cloudS.id, {
+          ...existing,
+          ...cloudS,
+          mediaBlobUrl: cloudS.mediaUrl || cloudS.mediaBlobUrl || existing?.mediaBlobUrl,
+        });
+      }
+      const merged = Array.from(mergedMap.values()).sort((a, b) => b.timestamp - a.timestamp);
+      try {
+        localStorage.setItem('gdsSavedSessions_v2', JSON.stringify(merged));
+      } catch {}
+      return merged;
+    });
+  }, [cloudReady, cloudSessions]);
+
   // Sync Helper
   const handleSyncNow = async () => {
     setIsSyncing(true);
@@ -218,6 +251,7 @@ export default function App() {
     setIsPaused(false);
     setRecordedSeconds(0);
     setMediaBlobUrl('');
+    setMediaAssetId(undefined);
     setMediaSizeKb(0);
     setAiAnalysis(undefined);
     setIsLoadingAIAnalysis(false);
@@ -301,9 +335,10 @@ export default function App() {
     setIsPaused(false);
   };
 
-  const handleMediaRecorded = (blobUrl: string, sizeKb: number) => {
+  const handleMediaRecorded = (blobUrl: string, sizeKb: number, assetId?: string) => {
     setMediaBlobUrl(blobUrl);
     setMediaSizeKb(sizeKb);
+    setMediaAssetId(assetId || extractMediaAssetIdFromUrl(blobUrl));
   };
 
   // Computer Scientist Cloud AI Qualitative Extraction Pipeline
@@ -312,8 +347,9 @@ export default function App() {
     try {
       let audioBase64: string | undefined = undefined;
       let mimeType = mediaType === 'video_voice' ? 'video/webm' : 'audio/webm';
+      const resolvedAssetId = mediaAssetId || extractMediaAssetIdFromUrl(mediaBlobUrl);
 
-      if (mediaBlobUrl) {
+      if (!resolvedAssetId && mediaBlobUrl) {
         try {
           const blobRes = await fetch(mediaBlobUrl);
           const blob = await blobRes.blob();
@@ -338,6 +374,7 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          mediaAssetId: resolvedAssetId,
           audioBase64,
           mimeType,
           cohortName: COHORTS_DATA[selectedCohortId].name,
@@ -364,9 +401,17 @@ export default function App() {
   // Update session with new transcription / AI analysis
   const handleUpdateSessionAnalysis = async (sessionId: string, analysis: AIQualitativeAnalysis) => {
     setSavedSessions((prev) => {
-      const updated = prev.map((s) => (s.id === sessionId ? { ...s, aiAnalysis: analysis } : s));
+      const updated = prev.map((s) =>
+        s.id === sessionId
+          ? {
+              ...s,
+              aiAnalysis: analysis,
+              workflowStatus: (s.workflowStatus === 'verified' ? 'verified' : 'transcribed') as 'verified' | 'transcribed',
+            }
+          : s
+      );
       try {
-        localStorage.setItem('gdsSavedSessions', JSON.stringify(updated));
+        localStorage.setItem('gdsSavedSessions_v2', JSON.stringify(updated));
       } catch (e) {
         console.warn('Local storage write error:', e);
       }
@@ -376,14 +421,53 @@ export default function App() {
     try {
       const existingSession = savedSessions.find((s) => s.id === sessionId);
       if (existingSession) {
+        const nextStatus = existingSession.workflowStatus === 'verified' ? 'verified' : 'transcribed';
         await fetch('/api/sessions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...existingSession, aiAnalysis: analysis }),
+          body: JSON.stringify({ ...existingSession, aiAnalysis: analysis, workflowStatus: nextStatus }),
         });
+        if (cloudReady) {
+          await updateSessionInCloud(sessionId, { aiAnalysis: analysis, workflowStatus: nextStatus });
+        }
       }
     } catch (err) {
       console.error('Failed to sync updated session analysis to backend:', err);
+    }
+  };
+
+  // Update session workflow, analyst summary, or linked vault media
+  const handleUpdateSessionMeta = async (
+    sessionId: string,
+    updates: Partial<
+      Pick<
+        SavedSession,
+        'workflowStatus' | 'analystSummary' | 'mediaAssetId' | 'mediaUrl' | 'mediaBlobUrl' | 'simVideoAssetId' | 'simVideoUrl'
+      >
+    >
+  ) => {
+    const existingSession = savedSessions.find((s) => s.id === sessionId);
+    setSavedSessions((prev) => {
+      const updated = prev.map((s) => (s.id === sessionId ? { ...s, ...updates } : s));
+      try {
+        localStorage.setItem('gdsSavedSessions_v2', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    try {
+      if (existingSession) {
+        await fetch('/api/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...existingSession, ...updates }),
+        });
+      }
+      if (cloudReady) {
+        await updateSessionInCloud(sessionId, updates);
+      }
+    } catch (err) {
+      console.warn('Failed to sync session metadata update:', err);
     }
   };
 
@@ -391,6 +475,12 @@ export default function App() {
   const handleSubmitSession = async (dispatchEmail: boolean = false) => {
     const sessionId = 'session-' + Date.now();
     const answeredCount = Object.values(responses).filter((r) => r.answer?.trim()).length || currentIndex + 1;
+
+    const permanentMediaUrl = mediaBlobUrl.startsWith('/api/media/')
+      ? mediaBlobUrl
+      : mediaAssetId
+      ? `/api/media/${mediaAssetId}`
+      : undefined;
 
     const newSession: SavedSession = {
       id: sessionId,
@@ -405,11 +495,14 @@ export default function App() {
       totalQuestions: questions.length,
       recordedSeconds,
       mediaType,
-      mediaBlobUrl,
+      mediaBlobUrl: permanentMediaUrl || mediaBlobUrl,
+      mediaAssetId: mediaAssetId || extractMediaAssetIdFromUrl(permanentMediaUrl),
+      mediaUrl: permanentMediaUrl,
       mediaSizeKb,
       notes: interviewNotes,
       responses,
       aiAnalysis,
+      workflowStatus: aiAnalysis ? 'transcribed' : 'recorded',
       timestamp: Date.now(),
       syncedToStorageEmail: storageConfig.storageEmail,
     };
@@ -452,6 +545,10 @@ export default function App() {
       });
     } catch (err) {
       console.warn('Backend session write error:', err);
+    }
+
+    if (cloudReady) {
+      await saveSessionToCloud(newSession);
     }
 
     setIsRecording(false);
@@ -539,6 +636,9 @@ export default function App() {
     try {
       localStorage.setItem('gdsSavedSessions_v2', JSON.stringify(updated));
       await fetch(`/api/sessions/${id}`, { method: 'DELETE' });
+      if (cloudReady) {
+        await deleteSessionFromCloud(id);
+      }
     } catch (e) {
       console.warn('Error deleting session', e);
     }
@@ -579,6 +679,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(shot),
       });
+      if (cloudReady) {
+        await saveFlightShotToCloud(shot);
+      }
     } catch (e) {
       console.warn('Error saving flight shot', e);
     }
@@ -616,6 +719,7 @@ export default function App() {
           onToggleFrame={() => setIsFramed(!isFramed)}
           storageEmail={storageConfig.storageEmail}
           onNavigateToStorage={() => handleTabChange('storage')}
+          onNavigateToAnalystHub={() => handleTabChange('analyst_hub')}
           sessionCount={savedSessions.length}
           totalTargetCount={storageConfig.totalTargetCount || 125}
           activeCohortName={COHORTS_DATA[selectedCohortId].name}
@@ -704,8 +808,9 @@ export default function App() {
             />
           )}
 
-          {/* Tab 4: Second Screen — Post-Interview Research Hub (Consolidates AI Transcriber, All Cohorts, Storage & Email, ORD & PM) */}
+          {/* Tab 4: Second Screen — Post-Interview Research Hub */}
           {(activeTab === 'post_interview' ||
+            activeTab === 'analyst_hub' ||
             activeTab === 'transcribe' ||
             activeTab === 'dashboard' ||
             activeTab === 'storage' ||
@@ -723,6 +828,7 @@ export default function App() {
               activeParticipantName={activeParticipant?.name}
               activeCohortId={selectedCohortId}
               onUpdateSessionAnalysis={handleUpdateSessionAnalysis}
+              onUpdateSessionMeta={handleUpdateSessionMeta}
               onNavigateToInterview={() => setActiveTab('interview')}
               sessionCount={savedSessions.length}
               activeCohortName={COHORTS_DATA[selectedCohortId].name}

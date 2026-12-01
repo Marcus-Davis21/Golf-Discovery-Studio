@@ -1,0 +1,420 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. GLOBAL SAFETY NET: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'mlfdavis42@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStudyMember(studyId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/studies/$(studyId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/studies/$(studyId)/members/$(request.auth.uid)).data.active == true;
+    }
+
+    function isValidUidList(arr) {
+      return arr is list && arr.size() <= 10 && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    function canReadSharedRecord(data) {
+      return isBootstrappedAdmin() ||
+        data.ownerId == request.auth.uid ||
+        (data.sharedWithUids is list && data.sharedWithUids.size() <= 10 && request.auth.uid in data.sharedWithUids);
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
+    // =========================================================================
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == adminUid &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'preferredRole', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'preferredRole', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.preferredRole in ['interviewer', 'analyst', 'admin'] &&
+        (data.preferredRole != 'admin' || isAdmin()) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudy(data, studyId) {
+      return data.keys().hasAll(['studyId', 'title', 'ownerId', 'phase', 'targetInterviews', 'storageQuotaGb', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['studyId', 'title', 'ownerId', 'phase', 'targetInterviews', 'storageQuotaGb', 'createdAt', 'updatedAt']) &&
+        isValidId(data.studyId) &&
+        data.studyId == studyId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isValidId(data.ownerId) &&
+        data.phase in ['phase1_trial_5', 'phase2_scale_15'] &&
+        data.targetInterviews is number && data.targetInterviews >= 1 && data.targetInterviews <= 500 &&
+        data.storageQuotaGb is number && data.storageQuotaGb >= 1 && data.storageQuotaGb <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudyMember(data, studyId, memberUid) {
+      return data.keys().hasAll(['uid', 'studyId', 'displayName', 'role', 'active', 'joinedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'studyId', 'displayName', 'role', 'active', 'joinedAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == memberUid &&
+        isValidId(data.studyId) &&
+        data.studyId == studyId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['interviewer', 'analyst', 'admin'] &&
+        (data.role != 'admin' || isAdmin()) &&
+        data.active is bool &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInterviewSession(data, studyId, sessionId) {
+      return data.keys().hasAll([
+          'id', 'studyId', 'ownerId', 'participantName', 'cohortId', 'cohortName',
+          'mode', 'modeName', 'questionsAnswered', 'totalQuestions', 'recordedSeconds',
+          'mediaType', 'notes', 'workflowStatus', 'sharedWithUids', 'timestamp', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studyId', 'ownerId', 'participantId', 'participantName', 'cohortId', 'cohortName',
+          'mode', 'modeName', 'questionsAnswered', 'totalQuestions', 'recordedSeconds',
+          'mediaType', 'mediaAssetId', 'mediaUrl', 'mediaSizeKb', 'simVideoAssetId', 'simVideoUrl',
+          'notes', 'responses', 'aiAnalysis', 'workflowStatus', 'analystSummary', 'sharedWithUids',
+          'timestamp', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == sessionId &&
+        isValidId(data.studyId) &&
+        data.studyId == studyId &&
+        isValidId(data.ownerId) &&
+        (!('participantId' in data) || (data.participantId is string && data.participantId.size() <= 64)) &&
+        data.participantName is string && data.participantName.size() >= 1 && data.participantName.size() <= 120 &&
+        data.cohortId in ['aspiring', 'novice', 'amateur', 'mid', 'coach'] &&
+        data.cohortName is string && data.cohortName.size() >= 1 && data.cohortName.size() <= 120 &&
+        data.mode in ['quick', 'full'] &&
+        data.modeName is string && data.modeName.size() >= 1 && data.modeName.size() <= 64 &&
+        data.questionsAnswered is number && data.questionsAnswered >= 0 && data.questionsAnswered <= 200 &&
+        data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 200 &&
+        data.recordedSeconds is number && data.recordedSeconds >= 0 && data.recordedSeconds <= 36000 &&
+        data.mediaType in ['video_voice', 'voice_only', 'simulated'] &&
+        (!('mediaAssetId' in data) || (data.mediaAssetId is string && data.mediaAssetId.size() <= 128)) &&
+        (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 512)) &&
+        (!('mediaSizeKb' in data) || (data.mediaSizeKb is number && data.mediaSizeKb >= 0 && data.mediaSizeKb <= 2000000)) &&
+        (!('simVideoAssetId' in data) || (data.simVideoAssetId is string && data.simVideoAssetId.size() <= 128)) &&
+        (!('simVideoUrl' in data) || (data.simVideoUrl is string && data.simVideoUrl.size() <= 512)) &&
+        data.notes is string && data.notes.size() <= 20000 &&
+        (!('responses' in data) || data.responses is map) &&
+        (!('aiAnalysis' in data) || data.aiAnalysis is map) &&
+        data.workflowStatus in ['recorded', 'transcribed', 'ready_for_analyst', 'sim_linked', 'verified'] &&
+        (!('analystSummary' in data) || (data.analystSummary is string && data.analystSummary.size() <= 5000)) &&
+        isValidUidList(data.sharedWithUids) &&
+        data.timestamp is number &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSessionMessage(data, studyId, sessionId, messageId) {
+      return data.keys().hasAll([
+          'id', 'studyId', 'sessionId', 'authorId', 'ownerId', 'authorName',
+          'authorRole', 'messageType', 'body', 'sharedWithUids', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studyId', 'sessionId', 'authorId', 'ownerId', 'authorName',
+          'authorRole', 'messageType', 'body', 'timestampRef', 'sharedWithUids', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == messageId &&
+        isValidId(data.studyId) &&
+        data.studyId == studyId &&
+        isValidId(data.sessionId) &&
+        data.sessionId == sessionId &&
+        isValidId(data.authorId) &&
+        data.authorId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.authorRole in ['interviewer', 'analyst', 'admin'] &&
+        (data.authorRole != 'admin' || isAdmin()) &&
+        data.messageType in ['handoff', 'analyst_note', 'question', 'verification'] &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        (!('timestampRef' in data) || (data.timestampRef is string && data.timestampRef.size() <= 24)) &&
+        isValidUidList(data.sharedWithUids) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFlightShot(data, studyId, shotId) {
+      return data.keys().hasAll([
+          'id', 'studyId', 'ownerId', 'clubKey', 'clubName', 'clubSpeed', 'ballSpeed',
+          'launchAngle', 'spinRate', 'swingResistanceLbs', 'dimpleProfile', 'carry',
+          'total', 'apex', 'lateralYds', 'flightShape', 'source', 'sharedWithUids',
+          'timestamp', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studyId', 'ownerId', 'sessionId', 'clubKey', 'clubName', 'clubSpeed', 'ballSpeed',
+          'launchAngle', 'spinRate', 'swingResistanceLbs', 'dimpleProfile', 'carry',
+          'total', 'apex', 'lateralYds', 'flightShape', 'source', 'sourceLabel', 'sharedWithUids',
+          'timestamp', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == shotId &&
+        isValidId(data.studyId) &&
+        data.studyId == studyId &&
+        isValidId(data.ownerId) &&
+        (!('sessionId' in data) || (data.sessionId is string && data.sessionId.size() <= 128)) &&
+        data.clubKey in ['driver', 'wood3', 'iron7', 'wedge'] &&
+        data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 64 &&
+        data.clubSpeed is number && data.clubSpeed >= 30 && data.clubSpeed <= 180 &&
+        data.ballSpeed is number && data.ballSpeed >= 30 && data.ballSpeed <= 250 &&
+        data.launchAngle is number && data.launchAngle >= 0 && data.launchAngle <= 65 &&
+        data.spinRate is number && data.spinRate >= 500 && data.spinRate <= 15000 &&
+        data.swingResistanceLbs is number && data.swingResistanceLbs >= 0 && data.swingResistanceLbs <= 10 &&
+        data.dimpleProfile in ['tour_332', 'low_drag_392', 'high_lift_318', 'resistance_flow_280'] &&
+        data.carry is number && data.carry >= 0 && data.carry <= 500 &&
+        data.total is number && data.total >= 0 && data.total <= 550 &&
+        data.apex is number && data.apex >= 0 && data.apex <= 200 &&
+        data.lateralYds is number && data.lateralYds >= -200 && data.lateralYds <= 200 &&
+        data.flightShape is string && data.flightShape.size() >= 1 && data.flightShape.size() <= 64 &&
+        data.source in ['manual', 'video_ai'] &&
+        (!('sourceLabel' in data) || (data.sourceLabel is string && data.sourceLabel.size() <= 160)) &&
+        isValidUidList(data.sharedWithUids) &&
+        data.timestamp is number &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // ADMIN REGISTRY (STRICTLY ADMIN-ONLY)
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // =========================================================================
+    // ISOLATED USER PII PROFILES
+    // =========================================================================
+    match /users/{userId}/private/{docId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(docId) &&
+        docId == 'profile' &&
+        (request.auth.uid == userId || isAdmin()) &&
+        isValidUserPrivateProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(docId) &&
+        isValidUserPrivateProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().preferredRole != 'admin' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredRole', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+    }
+
+    // =========================================================================
+    // STUDIES (MASTER GATE PARENT)
+    // =========================================================================
+    match /studies/{studyId} {
+      allow get: if isSignedIn() && isValidId(studyId) && (isAdmin() || isStudyMember(studyId));
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(studyId) &&
+        isValidStudy(incoming(), studyId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(studyId) &&
+        isValidStudy(incoming(), studyId) &&
+        incoming().studyId == existing().studyId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'phase', 'targetInterviews', 'storageQuotaGb', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(studyId);
+
+      // STUDY MEMBERSHIP SUBCOLLECTION (MASTER GATE SOURCE OF TRUTH)
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(studyId) && isValidId(memberUid) && (
+          request.auth.uid == memberUid || isAdmin() || isStudyMember(studyId)
+        );
+        allow list: if isSignedIn() && (isBootstrappedAdmin() || existing().uid == request.auth.uid);
+        allow create: if isSignedIn() &&
+          isValidId(studyId) &&
+          isValidId(memberUid) &&
+          isValidStudyMember(incoming(), studyId, memberUid) &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/studies/$(studyId)) && (
+            isAdmin() || (
+              request.auth.uid == memberUid &&
+              incoming().role in ['interviewer', 'analyst'] &&
+              incoming().active == true
+            )
+          );
+        allow update: if isSignedIn() &&
+          isValidId(studyId) &&
+          isValidId(memberUid) &&
+          isValidStudyMember(incoming(), studyId, memberUid) &&
+          incoming().uid == existing().uid &&
+          incoming().studyId == existing().studyId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              request.auth.uid == memberUid &&
+              incoming().role in ['interviewer', 'analyst'] &&
+              incoming().active == existing().active &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(studyId) && isValidId(memberUid);
+      }
+
+      // INTERVIEW SESSIONS SUBCOLLECTION
+      match /sessions/{sessionId} {
+        allow get: if isSignedIn() && isValidId(studyId) && isValidId(sessionId) && (
+          isAdmin() || isStudyMember(studyId)
+        );
+        allow list: if isSignedIn() && canReadSharedRecord(existing());
+        allow create: if isSignedIn() &&
+          isValidId(studyId) &&
+          isValidId(sessionId) &&
+          isValidInterviewSession(incoming(), studyId, sessionId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/studies/$(studyId)) &&
+          (isAdmin() || isStudyMember(studyId));
+        allow update: if isSignedIn() &&
+          isValidId(studyId) &&
+          isValidId(sessionId) &&
+          isValidInterviewSession(incoming(), studyId, sessionId) &&
+          incoming().id == existing().id &&
+          incoming().studyId == existing().studyId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              isStudyMember(studyId) &&
+              existing().workflowStatus != 'verified' && (
+                // Action 1: Owner updates notes, responses, media links, or AI transcript
+                (
+                  existing().ownerId == request.auth.uid &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'notes', 'responses', 'aiAnalysis', 'mediaAssetId', 'mediaUrl', 'mediaSizeKb',
+                    'simVideoAssetId', 'simVideoUrl', 'workflowStatus', 'sharedWithUids', 'updatedAt'
+                  ])
+                ) ||
+                // Action 2: Analyst or team member reviews, links Hub 2 video, or updates workflow status
+                (
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'workflowStatus', 'analystSummary', 'simVideoAssetId', 'simVideoUrl', 'aiAnalysis', 'updatedAt'
+                  ])
+                )
+              )
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(studyId) && isValidId(sessionId) && (
+          isAdmin() || (isStudyMember(studyId) && existing().ownerId == request.auth.uid && existing().workflowStatus != 'verified')
+        );
+
+        // REAL-TIME INTERVIEWER <-> ANALYST COMMUNICATION THREADS
+        match /messages/{messageId} {
+          allow get: if isSignedIn() && isValidId(studyId) && isValidId(sessionId) && isValidId(messageId) && (
+            isAdmin() || isStudyMember(studyId)
+          );
+          allow list: if isSignedIn() && canReadSharedRecord(existing());
+          allow create: if isSignedIn() &&
+            isValidId(studyId) &&
+            isValidId(sessionId) &&
+            isValidId(messageId) &&
+            isValidSessionMessage(incoming(), studyId, sessionId, messageId) &&
+            incoming().createdAt == request.time &&
+            exists(/databases/$(database)/documents/studies/$(studyId)/sessions/$(sessionId)) &&
+            (
+              incoming().ownerId == request.auth.uid ||
+              incoming().ownerId == get(/databases/$(database)/documents/studies/$(studyId)/sessions/$(sessionId)).data.ownerId
+            ) &&
+            (isAdmin() || isStudyMember(studyId));
+          allow update: if false;
+          allow delete: if isSignedIn() && isValidId(studyId) && isValidId(sessionId) && isValidId(messageId) && (
+            isAdmin() || (isStudyMember(studyId) && existing().authorId == request.auth.uid)
+          );
+        }
+      }
+
+      // HUB 2 FLIGHT SHOTS SUBCOLLECTION
+      match /flightShots/{shotId} {
+        allow get: if isSignedIn() && isValidId(studyId) && isValidId(shotId) && (
+          isAdmin() || isStudyMember(studyId)
+        );
+        allow list: if isSignedIn() && canReadSharedRecord(existing());
+        allow create: if isSignedIn() &&
+          isValidId(studyId) &&
+          isValidId(shotId) &&
+          isValidFlightShot(incoming(), studyId, shotId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/studies/$(studyId)) &&
+          (isAdmin() || isStudyMember(studyId));
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(studyId) && isValidId(shotId) && (
+          isAdmin() || (isStudyMember(studyId) && existing().ownerId == request.auth.uid)
+        );
+      }
+    }
+  }
+}

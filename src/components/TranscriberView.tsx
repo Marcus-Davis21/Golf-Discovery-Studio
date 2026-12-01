@@ -31,6 +31,7 @@ import {
 
 interface TranscriberViewProps {
   savedSessions: SavedSession[];
+  initialSessionId?: string;
   activeRecordingBlobUrl?: string;
   activeRecordingType?: 'video_voice' | 'voice_only' | 'simulated';
   activeRecordingSeconds?: number;
@@ -43,6 +44,7 @@ interface TranscriberViewProps {
 
 export const TranscriberView: React.FC<TranscriberViewProps> = ({
   savedSessions,
+  initialSessionId,
   activeRecordingBlobUrl,
   activeRecordingType = 'video_voice',
   activeRecordingSeconds = 0,
@@ -54,15 +56,16 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
 }) => {
   // Source Selection: 'current' | 'session' | 'upload'
   const [sourceMode, setSourceMode] = useState<'current' | 'session' | 'upload'>(
-    activeRecordingBlobUrl ? 'current' : savedSessions.length > 0 ? 'session' : 'upload'
+    initialSessionId ? 'session' : activeRecordingBlobUrl ? 'current' : savedSessions.length > 0 ? 'session' : 'upload'
   );
   const [selectedSessionId, setSelectedSessionId] = useState<string>(
-    savedSessions.find((s) => s.mediaBlobUrl)?.id || savedSessions[0]?.id || ''
+    initialSessionId || savedSessions.find((s) => s.mediaUrl || s.mediaBlobUrl)?.id || savedSessions[0]?.id || ''
   );
 
   // Uploaded media state
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [uploadedBlobUrl, setUploadedBlobUrl] = useState<string | null>(null);
+  const [uploadedMediaAssetId, setUploadedMediaAssetId] = useState<string | undefined>(undefined);
   const [uploadedCohortId, setUploadedCohortId] = useState<CohortId>(activeCohortId);
   const [uploadedParticipantName, setUploadedParticipantName] = useState<string>('Uploaded Interviewee');
 
@@ -70,6 +73,7 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
   const [activeAnalysis, setActiveAnalysis] = useState<AIQualitativeAnalysis | null>(null);
   const [isTranscribing, setIsTranscribing] = useState<boolean>(false);
   const [transcribeStatus, setTranscribeStatus] = useState<string>('');
+  const [transcribeError, setTranscribeError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeSection, setActiveSection] = useState<'all' | 'transcript' | 'quotes' | 'barriers' | 'tools' | 'sentiment'>('all');
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
@@ -91,29 +95,63 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
     }
   }, [sourceMode, selectedSessionId, currentSession]);
 
+  // Respect preselected session when navigated from Analyst Hub
+  useEffect(() => {
+    if (initialSessionId) {
+      setSelectedSessionId(initialSessionId);
+      setSourceMode('session');
+    }
+  }, [initialSessionId]);
+
   // Clean up uploaded object URL
   useEffect(() => {
     return () => {
-      if (uploadedBlobUrl) {
+      if (uploadedBlobUrl && uploadedBlobUrl.startsWith('blob:')) {
         URL.revokeObjectURL(uploadedBlobUrl);
       }
     };
   }, [uploadedBlobUrl]);
 
-  // Handle local file upload
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle local file upload & persist to Phase 1 Media Vault
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (uploadedBlobUrl) {
+    if (uploadedBlobUrl && uploadedBlobUrl.startsWith('blob:')) {
       URL.revokeObjectURL(uploadedBlobUrl);
     }
 
-    const url = URL.createObjectURL(file);
+    const previewUrl = URL.createObjectURL(file);
+    const derivedName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
     setUploadedFile(file);
-    setUploadedBlobUrl(url);
+    setUploadedBlobUrl(previewUrl);
+    setUploadedMediaAssetId(undefined);
     setSourceMode('upload');
-    setUploadedParticipantName(file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
+    setUploadedParticipantName(derivedName);
+    setTranscribeError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('category', 'interview');
+      formData.append('mimeType', file.type || 'video/webm');
+      formData.append('participantName', derivedName);
+      formData.append('cohortId', uploadedCohortId);
+
+      const uploadRes = await fetch('/api/media/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      if (uploadRes.ok) {
+        const json = await uploadRes.json();
+        if (json?.success && json?.asset?.url) {
+          setUploadedBlobUrl(json.asset.url);
+          setUploadedMediaAssetId(json.asset.id);
+        }
+      }
+    } catch (uploadErr) {
+      console.warn('Vault upload failed, keeping local file preview:', uploadErr);
+    }
   };
 
   // Determine current active media URL, type, and metadata
@@ -132,7 +170,7 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
     effectiveParticipant = activeParticipantName || 'In-Progress Participant';
     effectiveQuestions = COHORTS_DATA[activeCohortId]?.questions || [];
   } else if (sourceMode === 'session' && currentSession) {
-    effectiveMediaUrl = currentSession.mediaBlobUrl;
+    effectiveMediaUrl = currentSession.mediaUrl || currentSession.mediaBlobUrl;
     effectiveMediaType = currentSession.mediaType === 'voice_only' ? 'voice_only' : 'video_voice';
     effectiveCohortName = currentSession.cohortName;
     effectiveParticipant = currentSession.participantName || 'Session Participant';
@@ -164,15 +202,23 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
   // Execute Computer Scientist Cloud AI Qualitative Extraction Pipeline
   const handleExecuteTranscriptionPipeline = async () => {
     setIsTranscribing(true);
-    setTranscribeStatus('Extracting compressed audio stream (2–3 MB target payload)...');
+    setTranscribeError(null);
+    setTranscribeStatus('Preparing interview media stream for Gemini 4 Hydrogen...');
 
     try {
       let audioBase64: string | undefined = undefined;
       let mimeType = effectiveMediaType === 'video_voice' ? 'video/webm' : 'audio/webm';
 
-      if (effectiveMediaUrl) {
+      // Prefer persistent Vault mediaAssetId (uses Gemini Files API on server for full-length interviews)
+      const urlMatch = effectiveMediaUrl?.match(/^\/api\/media\/([a-zA-Z0-9_\-]+)$/);
+      const mediaAssetId =
+        urlMatch?.[1] ||
+        (sourceMode === 'session' ? currentSession?.mediaAssetId : undefined) ||
+        (sourceMode === 'upload' ? uploadedMediaAssetId : undefined);
+
+      if (!mediaAssetId && effectiveMediaUrl) {
         try {
-          setTranscribeStatus('Encoding audio stream for Cloud AI Model (gemini-3.8-flash)...');
+          setTranscribeStatus('Encoding local media stream for Gemini Cloud AI...');
           const blobRes = await fetch(effectiveMediaUrl);
           const blob = await blobRes.blob();
           mimeType = blob.type || mimeType;
@@ -188,12 +234,17 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
         }
       }
 
-      setTranscribeStatus('Querying Gemini Cloud AI Model for 5-pillar qualitative extraction...');
+      setTranscribeStatus(
+        mediaAssetId
+          ? 'Processing persistent vault media via Gemini Files API (gemini-4-hydrogen)...'
+          : 'Querying Gemini Cloud AI (gemini-4-hydrogen) for 5-pillar qualitative extraction...'
+      );
 
       const res = await fetch('/api/ai/transcribe-analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          mediaAssetId,
           audioBase64,
           mimeType,
           cohortName: effectiveCohortName,
@@ -204,11 +255,11 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
         }),
       });
 
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(`API returned HTTP ${res.status}`);
+        throw new Error(json?.error || `API returned HTTP ${res.status}`);
       }
 
-      const json = await res.json();
       if (json.success && json.data) {
         setActiveAnalysis(json.data);
 
@@ -219,11 +270,11 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
           setTimeout(() => setSaveSuccessMsg(null), 3000);
         }
       } else {
-        throw new Error('Invalid pipeline response structure');
+        throw new Error(json?.error || 'Invalid pipeline response structure');
       }
     } catch (err: any) {
       console.error('Transcription error:', err);
-      alert(`Transcription pipeline encountered an issue: ${err.message || 'Check network connection'}`);
+      setTranscribeError(err?.message || 'Transcription pipeline failed. Verify API key and network connection.');
     } finally {
       setIsTranscribing(false);
       setTranscribeStatus('');
@@ -302,7 +353,7 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
                   Computer Scientist Pipeline
                 </span>
                 <span className="text-[10px] font-mono text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/30">
-                  gemini-3.8-flash
+                  gemini-4-hydrogen
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-0.5">
@@ -349,28 +400,28 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
         <div className="bg-slate-900/70 border border-indigo-500/30 rounded-xl p-3 text-xs">
           <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-300 mb-2 flex items-center justify-between">
             <span>Verified Computer Scientist Execution Graph:</span>
-            <span className="text-slate-400">Target payload: 2–3 MB WebM / Audio</span>
+            <span className="text-slate-400">Persistent Vault + Gemini Files API</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-[11px]">
             <div className="p-2 rounded-lg bg-indigo-950/80 border border-indigo-500/30 flex items-center gap-2">
               <Video className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
               <div>
                 <b className="block text-white font-medium">1. Input Media</b>
-                <span className="text-[10px] text-indigo-300/80">WebM / MP4 video stream</span>
+                <span className="text-[10px] text-indigo-300/80">WebM / MP4 Vault Stream</span>
               </div>
             </div>
             <div className="p-2 rounded-lg bg-indigo-950/80 border border-indigo-500/30 flex items-center gap-2">
               <Mic className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
               <div>
-                <b className="block text-white font-medium">2. Audio Extraction</b>
-                <span className="text-[10px] text-indigo-300/80">Compressed audio payload</span>
+                <b className="block text-white font-medium">2. Files API Upload</b>
+                <span className="text-[10px] text-indigo-300/80">Supports 20–35 min clips</span>
               </div>
             </div>
             <div className="p-2 rounded-lg bg-indigo-950/80 border border-indigo-500/30 flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
               <div>
                 <b className="block text-white font-medium">3. Cloud AI Model</b>
-                <span className="text-[10px] text-indigo-300/80">gemini-3.8-flash SDK</span>
+                <span className="text-[10px] text-indigo-300/80">gemini-4-hydrogen SDK</span>
               </div>
             </div>
             <div className="p-2 rounded-lg bg-indigo-950/80 border border-indigo-500/30 flex items-center gap-2">
@@ -392,6 +443,13 @@ export const TranscriberView: React.FC<TranscriberViewProps> = ({
             <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
               <div className="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full animate-pulse rounded-full w-3/4" />
             </div>
+          </div>
+        )}
+
+        {transcribeError && (
+          <div className="mt-3 p-3 bg-rose-950/90 border border-rose-400/50 rounded-xl text-xs text-rose-100 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+            <span>{transcribeError}</span>
           </div>
         )}
       </div>

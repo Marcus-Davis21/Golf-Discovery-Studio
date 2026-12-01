@@ -1,6 +1,8 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
+import multer from 'multer';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -11,13 +13,127 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(__dirname, 'data');
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const DB_FILE = path.join(DATA_DIR, 'study_store.json');
+const MEDIA_INDEX_FILE = path.join(DATA_DIR, 'media_index.json');
 
 app.use(express.json({ limit: '60mb' }));
 
-// Ensure data folder exists
+// Ensure data & persistent media vault folders exist
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+if (!fs.existsSync(MEDIA_DIR)) {
+  fs.mkdirSync(MEDIA_DIR, { recursive: true });
+}
+
+interface MediaAssetRecord {
+  id: string;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sizeMb: number;
+  category: 'interview' | 'simulation';
+  sessionId?: string;
+  participantName?: string;
+  cohortId?: string;
+  durationSeconds?: number;
+  url: string;
+  createdAt: number;
+}
+
+function readMediaIndex(): MediaAssetRecord[] {
+  try {
+    if (fs.existsSync(MEDIA_INDEX_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(MEDIA_INDEX_FILE, 'utf-8'));
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (err) {
+    console.error('Error reading media index:', err);
+  }
+  return [];
+}
+
+function writeMediaIndex(records: MediaAssetRecord[]) {
+  try {
+    fs.writeFileSync(MEDIA_INDEX_FILE, JSON.stringify(records, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Error writing media index:', err);
+  }
+}
+
+const mediaStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, MEDIA_DIR),
+  filename: (_req, file, cb) => {
+    const extRaw = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+    const fallbackExt = file.mimetype?.includes('mp4')
+      ? '.mp4'
+      : file.mimetype?.includes('quicktime')
+      ? '.mov'
+      : file.mimetype?.includes('wav')
+      ? '.wav'
+      : file.mimetype?.includes('mpeg')
+      ? '.mp3'
+      : '.webm';
+    const ext = extRaw && extRaw.length <= 6 ? extRaw : fallbackExt;
+    const id = `media-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    cb(null, `${id}${ext}`);
+  },
+});
+
+const uploadMedia = multer({
+  storage: mediaStorage,
+  limits: {
+    fileSize: 500 * 1024 * 1024, // 500 MB per interview / swing clip
+  },
+});
+
+async function uploadToGeminiFileOrInline(
+  aiClient: GoogleGenAI,
+  filePath: string,
+  mimeType: string
+): Promise<{ part: any; cleanupName?: string }> {
+  const stats = fs.statSync(filePath);
+  const cleanMime = mimeType.split(';')[0] || 'video/webm';
+
+  // Use Gemini Files API for larger audio/video assets (> 8 MB) to avoid inline payload limits
+  if (stats.size > 8 * 1024 * 1024) {
+    const uploaded = await aiClient.files.upload({
+      file: filePath,
+      config: { mimeType: cleanMime },
+    });
+    let activeFile: any = uploaded;
+    const deadline = Date.now() + 60000;
+    while (activeFile?.state === 'PROCESSING' && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (activeFile.name) {
+        activeFile = await aiClient.files.get({ name: activeFile.name });
+      }
+    }
+    if (activeFile?.state === 'FAILED') {
+      throw new Error('Gemini Files API failed to process media file.');
+    }
+    return {
+      part: {
+        fileData: {
+          fileUri: activeFile.uri,
+          mimeType: activeFile.mimeType || cleanMime,
+        },
+      },
+      cleanupName: activeFile.name,
+    };
+  }
+
+  const bytes = fs.readFileSync(filePath);
+  return {
+    part: {
+      inlineData: {
+        mimeType: cleanMime,
+        data: bytes.toString('base64'),
+      },
+    },
+  };
 }
 
 // Resolve active Gemini API key (supports custom GOLF_STUDIO_GEMINI_KEY secret override ahead of GEMINI_API_KEY)
@@ -176,6 +292,127 @@ app.get('/api/ai/verify-key', async (_req, res) => {
     keyLength: rawKey.length,
     attempts,
   });
+});
+
+// ============================================================================
+// PHASE 1 PERSISTENT MEDIA VAULT (INTERVIEW + HUB 2 SIMULATION VIDEOS + 206 RANGE)
+// ============================================================================
+app.post('/api/media/upload', uploadMedia.single('file'), (req, res) => {
+  try {
+    const file = req.file;
+    if (!file) {
+      return res.status(400).json({ success: false, error: 'Media file is required.' });
+    }
+    const id = path.parse(file.filename).name;
+    const category = req.body?.category === 'simulation' ? 'simulation' : 'interview';
+    const record: MediaAssetRecord = {
+      id,
+      filename: file.filename,
+      originalName: String(file.originalname || file.filename).slice(0, 180),
+      mimeType: String(req.body?.mimeType || file.mimetype || 'video/webm').split(';')[0],
+      sizeBytes: file.size,
+      sizeMb: Number((file.size / (1024 * 1024)).toFixed(2)),
+      category,
+      sessionId: req.body?.sessionId ? String(req.body.sessionId).slice(0, 128) : undefined,
+      participantName: req.body?.participantName ? String(req.body.participantName).slice(0, 120) : undefined,
+      cohortId: req.body?.cohortId ? String(req.body.cohortId).slice(0, 32) : undefined,
+      durationSeconds: req.body?.durationSeconds ? Number(req.body.durationSeconds) || 0 : undefined,
+      url: `/api/media/${id}`,
+      createdAt: Date.now(),
+    };
+
+    const list = readMediaIndex();
+    list.unshift(record);
+    writeMediaIndex(list);
+
+    return res.json({ success: true, asset: record });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Media upload failed.' });
+  }
+});
+
+app.get('/api/media', (_req, res) => {
+  const list = readMediaIndex().filter((item) => fs.existsSync(path.join(MEDIA_DIR, item.filename)));
+  const totalBytes = list.reduce((sum, item) => sum + (item.sizeBytes || 0), 0);
+  const totalGb = Number((totalBytes / (1024 * 1024 * 1024)).toFixed(3));
+  const interviewCount = list.filter((i) => i.category === 'interview').length;
+  const simulationCount = list.filter((i) => i.category === 'simulation').length;
+
+  res.json({
+    assets: list,
+    quota: {
+      totalBytes,
+      totalMb: Number((totalBytes / (1024 * 1024)).toFixed(2)),
+      totalGb,
+      interviewCount,
+      simulationCount,
+      phase1TrialTarget: 5,
+      phase2ScaleTarget: 15,
+      phase1FreeLimitGb: 5,
+      phase2ScaleLimitGb: 25,
+      percentOfFreeTier: Math.min(100, Number(((totalGb / 5) * 100).toFixed(1))),
+    },
+  });
+});
+
+// HTTP 206 Partial Content Range streaming for instant transcript click-to-seek playback
+app.get('/api/media/:id', (req, res) => {
+  const safeId = String(req.params.id || '').replace(/[^a-zA-Z0-9_\-]/g, '');
+  if (!safeId) return res.status(400).json({ error: 'Invalid media ID' });
+
+  const list = readMediaIndex();
+  const asset = list.find((a) => a.id === safeId);
+  if (!asset) return res.status(404).json({ error: 'Media asset not found' });
+
+  const filePath = path.join(MEDIA_DIR, asset.filename);
+  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Media binary missing on disk' });
+
+  const stat = fs.statSync(filePath);
+  const fileSize = stat.size;
+  const range = req.headers.range;
+
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Type', asset.mimeType || 'video/webm');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : Math.min(start + 2 * 1024 * 1024 - 1, fileSize - 1);
+    if (isNaN(start) || start >= fileSize || end >= fileSize || start > end) {
+      res.status(416).setHeader('Content-Range', `bytes */${fileSize}`);
+      return res.end();
+    }
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Content-Length': chunkSize,
+      'Content-Type': asset.mimeType || 'video/webm',
+    });
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': fileSize,
+      'Content-Type': asset.mimeType || 'video/webm',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
+});
+
+app.delete('/api/media/:id', (req, res) => {
+  const safeId = String(req.params.id || '').replace(/[^a-zA-Z0-9_\-]/g, '');
+  const list = readMediaIndex();
+  const asset = list.find((a) => a.id === safeId);
+  if (!asset) return res.status(404).json({ error: 'Media asset not found' });
+
+  const filePath = path.join(MEDIA_DIR, asset.filename);
+  if (fs.existsSync(filePath)) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {}
+  }
+  writeMediaIndex(list.filter((a) => a.id !== safeId));
+  res.json({ success: true, deletedId: safeId });
 });
 
 // Download Full Operational Requirements Document (ORD / PM Review)
@@ -527,10 +764,11 @@ app.post('/api/storage/config', (req, res) => {
   res.json({ success: true, storageConfig: db.storageConfig });
 });
 
-// Computer Scientist Pipeline: Extract Audio & AI Qualitative Analysis
+// Computer Scientist Pipeline: Extract Audio & AI Qualitative Analysis (Gemini Files API + 120s Async)
 app.post('/api/ai/transcribe-analyze', async (req, res) => {
   const {
     audioBase64,
+    mediaAssetId,
     mimeType = 'audio/webm',
     cohortName = 'Golf Cohort',
     participantName = 'Participant',
@@ -539,26 +777,45 @@ app.post('/api/ai/transcribe-analyze', async (req, res) => {
     responses = {},
   } = req.body || {};
 
+  let cleanupFileName: string | undefined;
+  let aiClient: GoogleGenAI | null = null;
+
   try {
     const { apiKey } = getActiveGeminiConfig();
     const hasApiKey = Boolean(apiKey);
 
-    if (hasApiKey) {
-      const aiClient = getGeminiClient(apiKey);
-      // Build multimodal parts
-      const parts: any[] = [];
+    if (!hasApiKey) {
+      return res.status(503).json({
+        success: false,
+        error: 'Gemini API key is not configured on the server. Add GOLF_STUDIO_GEMINI_KEY or select GEMINI_API_KEY in Settings > Secrets.',
+      });
+    }
 
-      if (audioBase64 && typeof audioBase64 === 'string') {
-        const cleanBase64 = audioBase64.replace(/^data:[^;]+;base64,/, '');
-        parts.push({
-          inlineData: {
-            mimeType: mimeType.includes('video') ? 'video/webm' : 'audio/webm',
-            data: cleanBase64,
-          },
-        });
+    aiClient = getGeminiClient(apiKey);
+    const parts: any[] = [];
+
+    if (mediaAssetId && typeof mediaAssetId === 'string') {
+      const safeId = mediaAssetId.replace(/[^a-zA-Z0-9_\-]/g, '');
+      const asset = readMediaIndex().find((a) => a.id === safeId);
+      if (asset) {
+        const assetPath = path.join(MEDIA_DIR, asset.filename);
+        if (fs.existsSync(assetPath)) {
+          const prepared = await uploadToGeminiFileOrInline(aiClient, assetPath, asset.mimeType || mimeType);
+          parts.push(prepared.part);
+          cleanupFileName = prepared.cleanupName;
+        }
       }
+    } else if (audioBase64 && typeof audioBase64 === 'string') {
+      const cleanBase64 = audioBase64.replace(/^data:[^;]+;base64,/, '');
+      parts.push({
+        inlineData: {
+          mimeType: mimeType.includes('video') ? 'video/webm' : 'audio/webm',
+          data: cleanBase64,
+        },
+      });
+    }
 
-      const promptText = `You are a Lead Customer Discovery Researcher and Computer Scientist analyzing an in-depth interview for the "${cohortName}" cohort with participant "${participantName}".
+    const promptText = `You are a Lead Customer Discovery Researcher and Computer Scientist analyzing an in-depth interview for the "${cohortName}" cohort with participant "${participantName}".
 
 Target Discovery Questions:
 ${questions.map((q: string, i: number) => `Q${i + 1}: ${q}`).join('\n')}
@@ -578,138 +835,125 @@ Execute the Computer Scientist's 5-step Qualitative Pipeline:
 
 Return strictly valid JSON adhering to the specified schema.`;
 
-      parts.push({ text: promptText });
+    parts.push({ text: promptText });
 
-      // Call Gemini API with timeout protection
-      const geminiCall = aiClient.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: { parts },
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              verbatimTranscript: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    timestamp: { type: Type.STRING },
-                    speaker: { type: Type.STRING },
-                    text: { type: Type.STRING },
-                    questionAnchor: { type: Type.STRING },
-                  },
-                  required: ['timestamp', 'speaker', 'text'],
-                },
-              },
-              quotableSoundbites: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    quote: { type: Type.STRING },
-                    speaker: { type: Type.STRING },
-                    context: { type: Type.STRING },
-                    significance: { type: Type.STRING },
-                  },
-                  required: ['quote', 'speaker', 'context', 'significance'],
-                },
-              },
-              identifiedBarriers: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    barrier: { type: Type.STRING },
-                    category: { type: Type.STRING },
-                    severity: { type: Type.STRING },
-                    participantVerbatim: { type: Type.STRING },
-                  },
-                  required: ['barrier', 'category', 'severity', 'participantVerbatim'],
-                },
-              },
-              currentToolsAndDrills: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    toolOrDrill: { type: Type.STRING },
-                    source: { type: Type.STRING },
-                    outcome: { type: Type.STRING },
-                    abandonedReason: { type: Type.STRING },
-                  },
-                  required: ['toolOrDrill', 'source', 'outcome'],
-                },
-              },
-              sentimentAnalysis: {
+    const modelName = 'gemini-4-hydrogen';
+    const geminiCall = aiClient.models.generateContent({
+      model: modelName,
+      contents: { parts },
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            verbatimTranscript: {
+              type: Type.ARRAY,
+              items: {
                 type: Type.OBJECT,
                 properties: {
-                  overall: { type: Type.STRING },
-                  breakdown: {
-                    type: Type.OBJECT,
-                    properties: {
-                      enthusiasticScore: { type: Type.NUMBER },
-                      frustratedScore: { type: Type.NUMBER },
-                      hesitantScore: { type: Type.NUMBER },
-                    },
-                    required: ['enthusiasticScore', 'frustratedScore', 'hesitantScore'],
-                  },
-                  keyEmotionalMoments: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
+                  timestamp: { type: Type.STRING },
+                  speaker: { type: Type.STRING },
+                  text: { type: Type.STRING },
+                  questionAnchor: { type: Type.STRING },
                 },
-                required: ['overall', 'breakdown', 'keyEmotionalMoments'],
+                required: ['timestamp', 'speaker', 'text'],
               },
             },
-            required: [
-              'verbatimTranscript',
-              'quotableSoundbites',
-              'identifiedBarriers',
-              'currentToolsAndDrills',
-              'sentimentAnalysis',
-            ],
+            quotableSoundbites: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  quote: { type: Type.STRING },
+                  speaker: { type: Type.STRING },
+                  context: { type: Type.STRING },
+                  significance: { type: Type.STRING },
+                },
+                required: ['quote', 'speaker', 'context', 'significance'],
+              },
+            },
+            identifiedBarriers: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  barrier: { type: Type.STRING },
+                  category: { type: Type.STRING },
+                  severity: { type: Type.STRING },
+                  participantVerbatim: { type: Type.STRING },
+                },
+                required: ['barrier', 'category', 'severity', 'participantVerbatim'],
+              },
+            },
+            currentToolsAndDrills: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  toolOrDrill: { type: Type.STRING },
+                  source: { type: Type.STRING },
+                  outcome: { type: Type.STRING },
+                  abandonedReason: { type: Type.STRING },
+                },
+                required: ['toolOrDrill', 'source', 'outcome'],
+              },
+            },
+            sentimentAnalysis: {
+              type: Type.OBJECT,
+              properties: {
+                overall: { type: Type.STRING },
+                breakdown: {
+                  type: Type.OBJECT,
+                  properties: {
+                    enthusiasticScore: { type: Type.NUMBER },
+                    frustratedScore: { type: Type.NUMBER },
+                    hesitantScore: { type: Type.NUMBER },
+                  },
+                  required: ['enthusiasticScore', 'frustratedScore', 'hesitantScore'],
+                },
+                keyEmotionalMoments: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+              },
+              required: ['overall', 'breakdown', 'keyEmotionalMoments'],
+            },
           },
+          required: [
+            'verbatimTranscript',
+            'quotableSoundbites',
+            'identifiedBarriers',
+            'currentToolsAndDrills',
+            'sentimentAnalysis',
+          ],
         },
-      });
+      },
+    });
 
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Gemini API call timed out after 10s')), 10000)
-      );
-      const geminiResponse = await Promise.race([geminiCall, timeoutPromise]);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Gemini transcription timed out after 120s')), 120000)
+    );
+    const geminiResponse = await Promise.race([geminiCall, timeoutPromise]);
 
-      const parsed = JSON.parse(geminiResponse.text || '{}');
-      return res.json({
-        success: true,
-        data: {
-          ...parsed,
-          analyzedAt: Date.now(),
-          modelUsed: 'gemini-3.8-flash',
-        },
-      });
-    }
-
-    // Heuristic Empirical Fallback if API key is in local demo environment
-    const simulatedAnalysis = generateHeuristicAnalysis(cohortName, participantName, questions, notes, responses);
+    const parsed = JSON.parse(geminiResponse.text || '{}');
     return res.json({
       success: true,
       data: {
-        ...simulatedAnalysis,
+        ...parsed,
         analyzedAt: Date.now(),
-        modelUsed: 'gemini-3.8-flash (heuristic-simulated)',
+        modelUsed: modelName,
       },
     });
   } catch (error: any) {
-    console.warn('Gemini transcription/analysis error, applying fallback:', error);
-    const fallback = generateHeuristicAnalysis(cohortName, participantName, questions, notes, responses);
-    return res.json({
-      success: true,
-      data: {
-        ...fallback,
-        analyzedAt: Date.now(),
-        modelUsed: 'fallback-heuristic',
-      },
+    console.error('Gemini transcription/analysis error:', error);
+    return res.status(502).json({
+      success: false,
+      error: error?.message || 'Gemini transcription failed. Please verify your API key and retry.',
     });
+  } finally {
+    if (aiClient && cleanupFileName) {
+      aiClient.files.delete({ name: cleanupFileName }).catch(() => {});
+    }
   }
 });
 
@@ -900,6 +1144,7 @@ app.post('/api/ai/video-flight-telemetry', async (req, res) => {
   const {
     videoBase64,
     frameBase64,
+    mediaAssetId,
     mimeType = 'video/webm',
     clubKey = 'driver',
     swingResistanceLbs = 1.25,
@@ -908,15 +1153,36 @@ app.post('/api/ai/video-flight-telemetry', async (req, res) => {
     sessionNotes = '',
   } = req.body || {};
 
+  let cleanupFileName: string | undefined;
+  let aiClient: GoogleGenAI | null = null;
+
   try {
     const { apiKey } = getActiveGeminiConfig();
     const hasApiKey = Boolean(apiKey);
 
-    if (hasApiKey && (videoBase64 || frameBase64)) {
-      const aiClient = getGeminiClient(apiKey);
+    if (!hasApiKey) {
+      return res.status(503).json({
+        success: false,
+        error: 'Gemini API key is not configured on the server.',
+      });
+    }
+
+    if (videoBase64 || frameBase64 || mediaAssetId) {
+      aiClient = getGeminiClient(apiKey);
       const parts: any[] = [];
 
-      if (videoBase64 && typeof videoBase64 === 'string') {
+      if (mediaAssetId && typeof mediaAssetId === 'string') {
+        const safeId = mediaAssetId.replace(/[^a-zA-Z0-9_\-]/g, '');
+        const asset = readMediaIndex().find((a) => a.id === safeId);
+        if (asset) {
+          const assetPath = path.join(MEDIA_DIR, asset.filename);
+          if (fs.existsSync(assetPath)) {
+            const prepared = await uploadToGeminiFileOrInline(aiClient, assetPath, asset.mimeType || mimeType);
+            parts.push(prepared.part);
+            cleanupFileName = prepared.cleanupName;
+          }
+        }
+      } else if (videoBase64 && typeof videoBase64 === 'string') {
         const cleanVideo = videoBase64.replace(/^data:[^;]+;base64,/, '');
         parts.push({
           inlineData: {
@@ -1002,7 +1268,7 @@ Return strictly valid JSON matching the schema.`;
       });
 
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Gemini video flight telemetry timed out after 14s')), 14000)
+        setTimeout(() => reject(new Error('Gemini video flight telemetry timed out after 90s')), 90000)
       );
 
       const geminiResponse = await Promise.race([geminiCall, timeoutPromise]);
@@ -1035,19 +1301,20 @@ Return strictly valid JSON matching the schema.`;
       });
     }
 
-    // Physics-Calibrated Deterministic Fallback when offline or no media key present
-    const fallback = buildDeterministicVideoTelemetry(clubKey, Number(swingResistanceLbs) || 1.25, dimpleProfile);
-    return res.json({
-      success: true,
-      data: fallback,
+    return res.status(400).json({
+      success: false,
+      error: 'Please provide a swing video, impact frame, or stored mediaAssetId to analyze.',
     });
   } catch (err: any) {
-    console.warn('Video flight telemetry error, returning calibrated baseline:', err?.message);
-    const fallback = buildDeterministicVideoTelemetry(clubKey, Number(swingResistanceLbs) || 1.25, dimpleProfile);
-    return res.json({
-      success: true,
-      data: fallback,
+    console.error('Video flight telemetry error:', err?.message || err);
+    return res.status(502).json({
+      success: false,
+      error: err?.message || 'Gemini video flight telemetry failed. Please retry.',
     });
+  } finally {
+    if (aiClient && cleanupFileName) {
+      aiClient.files.delete({ name: cleanupFileName }).catch(() => {});
+    }
   }
 });
 

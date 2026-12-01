@@ -1,6 +1,7 @@
 export type CohortId = 'aspiring' | 'novice' | 'amateur' | 'mid' | 'coach';
 
 export type PostInterviewSubTab =
+  | 'analyst_hub'
   | 'transcribe'
   | 'dashboard'
   | 'storage'
@@ -15,6 +16,7 @@ export type TabType =
   | 'review'
   | 'post_interview'
   | 'flight_hub'
+  | 'analyst_hub'
   | 'transcribe'
   | 'dashboard'
   | 'storage'
@@ -119,6 +121,69 @@ export interface AIQualitativeAnalysis {
   modelUsed: string; // e.g. "gemini-3.8-flash"
 }
 
+export type SessionWorkflowStatus =
+  | 'recorded'
+  | 'transcribed'
+  | 'ready_for_analyst'
+  | 'sim_linked'
+  | 'verified';
+
+export type TeamRole = 'interviewer' | 'analyst' | 'admin';
+
+export type MessageType = 'handoff' | 'analyst_note' | 'question' | 'verification';
+
+export interface StudyMember {
+  uid: string;
+  studyId: string;
+  displayName: string;
+  role: TeamRole;
+  active: boolean;
+}
+
+export interface SessionMessage {
+  id: string;
+  studyId: string;
+  sessionId: string;
+  authorId: string;
+  ownerId: string;
+  authorName: string;
+  authorRole: TeamRole;
+  messageType: MessageType;
+  body: string;
+  timestampRef?: string;
+  sharedWithUids: string[];
+  createdAtMs: number;
+}
+
+export interface MediaAssetRecord {
+  id: string;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sizeMb: number;
+  category: 'interview' | 'simulation';
+  sessionId?: string;
+  participantName?: string;
+  cohortId?: string;
+  durationSeconds?: number;
+  url: string;
+  createdAt: number;
+}
+
+export interface MediaVaultQuota {
+  totalBytes: number;
+  totalMb: number;
+  totalGb: number;
+  interviewCount: number;
+  simulationCount: number;
+  phase1TrialTarget: number;
+  phase2ScaleTarget: number;
+  phase1FreeLimitGb: number;
+  phase2ScaleLimitGb: number;
+  percentOfFreeTier: number;
+}
+
 export interface SavedSession {
   id: string;
   participantId?: string;
@@ -133,11 +198,19 @@ export interface SavedSession {
   recordedSeconds: number;
   mediaType: RecordingMediaType;
   mediaBlobUrl?: string;
+  mediaAssetId?: string;
+  mediaUrl?: string;
   mediaSizeKb?: number;
+  simVideoAssetId?: string;
+  simVideoUrl?: string;
   notes: string;
   responses: Record<number, QuestionResponse>;
   aiAnalysis?: AIQualitativeAnalysis;
   keyThemes?: string[];
+  workflowStatus?: SessionWorkflowStatus;
+  analystSummary?: string;
+  ownerId?: string;
+  sharedWithUids?: string[];
   timestamp: number;
   syncedToStorageEmail?: string;
 }

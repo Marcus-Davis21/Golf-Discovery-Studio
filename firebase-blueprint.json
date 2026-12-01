@@ -1,0 +1,455 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private PII profile isolated per authenticated user (strictly owner or admin readable).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "preferredRole": {
+          "type": "string",
+          "enum": ["interviewer", "analyst", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "preferredRole", "createdAt", "updatedAt"]
+    },
+    "Study": {
+      "title": "Study",
+      "description": "Top-level research study container acting as the Master Gate for team collaboration.",
+      "type": "object",
+      "properties": {
+        "studyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["phase1_trial_5", "phase2_scale_15"]
+        },
+        "targetInterviews": {
+          "type": "number"
+        },
+        "storageQuotaGb": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studyId", "title", "ownerId", "phase", "targetInterviews", "storageQuotaGb", "createdAt", "updatedAt"]
+    },
+    "StudyMember": {
+      "title": "StudyMember",
+      "description": "Non-PII membership record authorizing Interviewer, Analyst, or Admin access to a study.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["interviewer", "analyst", "admin"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "studyId", "displayName", "role", "active", "joinedAt", "updatedAt"]
+    },
+    "InterviewSession": {
+      "title": "InterviewSession",
+      "description": "Persisted customer discovery interview session with video reference, transcript summary, and Analyst workflow state.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "participantName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cohortId": {
+          "type": "string",
+          "enum": ["aspiring", "novice", "amateur", "mid", "coach"]
+        },
+        "cohortName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["quick", "full"]
+        },
+        "modeName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "questionsAnswered": {
+          "type": "number"
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "recordedSeconds": {
+          "type": "number"
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["video_voice", "voice_only", "simulated"]
+        },
+        "mediaAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "mediaSizeKb": {
+          "type": "number"
+        },
+        "simVideoAssetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "simVideoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "responses": {
+          "type": "object"
+        },
+        "aiAnalysis": {
+          "type": "object"
+        },
+        "workflowStatus": {
+          "type": "string",
+          "enum": ["recorded", "transcribed", "ready_for_analyst", "sim_linked", "verified"]
+        },
+        "analystSummary": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "sharedWithUids": {
+          "type": "array",
+          "description": "Bounded list (<=10) of team member UIDs authorized to list this session."
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studyId",
+        "ownerId",
+        "participantName",
+        "cohortId",
+        "cohortName",
+        "mode",
+        "modeName",
+        "questionsAnswered",
+        "totalQuestions",
+        "recordedSeconds",
+        "mediaType",
+        "notes",
+        "workflowStatus",
+        "sharedWithUids",
+        "timestamp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SessionMessage": {
+      "title": "SessionMessage",
+      "description": "Real-time Interviewer <-> Analyst communication thread entry anchored to an interview session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["interviewer", "analyst", "admin"]
+        },
+        "messageType": {
+          "type": "string",
+          "enum": ["handoff", "analyst_note", "question", "verification"]
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "timestampRef": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "sharedWithUids": {
+          "type": "array",
+          "description": "Bounded list (<=10) of team member UIDs authorized to read this thread."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studyId",
+        "sessionId",
+        "authorId",
+        "ownerId",
+        "authorName",
+        "authorRole",
+        "messageType",
+        "body",
+        "sharedWithUids",
+        "createdAt"
+      ]
+    },
+    "FlightShotRecord": {
+      "title": "FlightShotRecord",
+      "description": "Hub 2 Golf Resistance Ball Discovery Studio shot telemetry cross-linked to an interview or swing clip.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "clubKey": {
+          "type": "string",
+          "enum": ["driver", "wood3", "iron7", "wedge"]
+        },
+        "clubName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "clubSpeed": {
+          "type": "number"
+        },
+        "ballSpeed": {
+          "type": "number"
+        },
+        "launchAngle": {
+          "type": "number"
+        },
+        "spinRate": {
+          "type": "number"
+        },
+        "swingResistanceLbs": {
+          "type": "number"
+        },
+        "dimpleProfile": {
+          "type": "string",
+          "enum": ["tour_332", "low_drag_392", "high_lift_318", "resistance_flow_280"]
+        },
+        "carry": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "apex": {
+          "type": "number"
+        },
+        "lateralYds": {
+          "type": "number"
+        },
+        "flightShape": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "video_ai"]
+        },
+        "sourceLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sharedWithUids": {
+          "type": "array",
+          "description": "Bounded list (<=10) of team member UIDs authorized to list this shot."
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studyId",
+        "ownerId",
+        "clubKey",
+        "clubName",
+        "clubSpeed",
+        "ballSpeed",
+        "launchAngle",
+        "spinRate",
+        "swingResistanceLbs",
+        "dimpleProfile",
+        "carry",
+        "total",
+        "apex",
+        "lateralYds",
+        "flightShape",
+        "source",
+        "sharedWithUids",
+        "timestamp",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Isolated PII profile readable and writable only by the authenticated owner or admin."
+    },
+    "/studies/{studyId}": {
+      "schema": { "$ref": "#/entities/Study" },
+      "description": "Parent research study document (e.g., golf-discovery-2026) governing team access."
+    },
+    "/studies/{studyId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/StudyMember" },
+      "description": "Master Gate membership subcollection mapping authenticated UIDs to interviewer, analyst, or admin roles."
+    },
+    "/studies/{studyId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/InterviewSession" },
+      "description": "Interview sessions, AI transcripts, persistent video links, and Analyst review states."
+    },
+    "/studies/{studyId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SessionMessage" },
+      "description": "Real-time Interviewer <-> Analyst timestamped communication thread per interview."
+    },
+    "/studies/{studyId}/flightShots/{shotId}": {
+      "schema": { "$ref": "#/entities/FlightShotRecord" },
+      "description": "Hub 2 Golf Resistance Ball Discovery Studio telemetry records synced across devices."
+    }
+  }
+}

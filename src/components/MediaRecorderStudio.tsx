@@ -28,7 +28,7 @@ interface MediaRecorderStudioProps {
   onResumeRecording: () => void;
   onStopRecording: () => void;
   mediaBlobUrl?: string;
-  onMediaRecorded?: (blobUrl: string, sizeKb: number) => void;
+  onMediaRecorded?: (blobUrl: string, sizeKb: number, mediaAssetId?: string) => void;
   cohortName: string;
   participantName?: string;
 }
@@ -54,6 +54,7 @@ export const MediaRecorderStudio: React.FC<MediaRecorderStudioProps> = ({
   const [audioLevel, setAudioLevel] = useState<number>(0);
   const [recordedVideoUrl, setRecordedVideoUrl] = useState<string>(mediaBlobUrl || '');
   const [recordedSizeKb, setRecordedSizeKb] = useState<number>(0);
+  const [vaultUploadStatus, setVaultUploadStatus] = useState<'idle' | 'uploading' | 'saved' | 'local_only'>('idle');
 
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const playbackVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -196,15 +197,48 @@ export const MediaRecorderStudio: React.FC<MediaRecorderStudioProps> = ({
         }
       };
 
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         const mime = options.mimeType || (mediaType === 'video_voice' ? 'video/webm' : 'audio/webm');
         const blob = new Blob(chunksRef.current, { type: mime });
-        const url = URL.createObjectURL(blob);
+        const localUrl = URL.createObjectURL(blob);
         const sizeKb = Math.round(blob.size / 1024);
-        setRecordedVideoUrl(url);
+        setRecordedVideoUrl(localUrl);
         setRecordedSizeKb(sizeKb);
         if (onMediaRecorded) {
-          onMediaRecorded(url, sizeKb);
+          onMediaRecorded(localUrl, sizeKb);
+        }
+
+        // Persist binary recording to Phase 1 Media Vault so it survives reloads & Analyst replay
+        setVaultUploadStatus('uploading');
+        try {
+          const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+          const safeName = `${(participantName || cohortName || 'interview').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now()}.${ext}`;
+          const formData = new FormData();
+          formData.append('file', blob, safeName);
+          formData.append('category', 'interview');
+          formData.append('mimeType', mime);
+          if (participantName) formData.append('participantName', participantName);
+          formData.append('durationSeconds', String(recordedSeconds || 0));
+
+          const uploadRes = await fetch('/api/media/upload', {
+            method: 'POST',
+            body: formData,
+          });
+          if (uploadRes.ok) {
+            const json = await uploadRes.json();
+            if (json?.success && json?.asset?.url) {
+              setRecordedVideoUrl(json.asset.url);
+              setVaultUploadStatus('saved');
+              if (onMediaRecorded) {
+                onMediaRecorded(json.asset.url, sizeKb, json.asset.id);
+              }
+              return;
+            }
+          }
+          setVaultUploadStatus('local_only');
+        } catch (uploadErr) {
+          console.warn('Vault upload failed, keeping local preview:', uploadErr);
+          setVaultUploadStatus('local_only');
         }
       };
 
@@ -494,7 +528,13 @@ export const MediaRecorderStudio: React.FC<MediaRecorderStudioProps> = ({
           <div className="flex items-center justify-between font-bold text-emerald-950 text-[11px]">
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Recorded Interview Media Ready</span>
+              <span>
+                {vaultUploadStatus === 'uploading'
+                  ? 'Saving to Persistent Vault...'
+                  : vaultUploadStatus === 'saved'
+                  ? 'Saved to Persistent Media Vault'
+                  : 'Recorded Interview Media Ready'}
+              </span>
             </span>
             {recordedSizeKb > 0 && (
               <span className="font-mono text-[10px] text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-200">
